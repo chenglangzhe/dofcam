@@ -273,10 +273,15 @@ void main(){
  }
  o=vec4(uEnc>.5 ? sqrt(c) : c, 1.); }`;
 const FS_BLUR = HEAD + `uniform sampler2D uPrep, uDepth;
-uniform vec2 uTexel; uniform float uDf, uK, uMaxR, uRS, uLod, uBlades, uBoost;
-float wgt(vec3 c){ return 1.; }
+uniform vec2 uTexel, uDT, uAspB; uniform float uDf, uK, uMaxR, uRS, uLod, uBlades, uBoost, uCat, uCA;
+/* Edge-safe blur size: near depth edges use mostly the most out-of-focus value around,
+   so the band of background right next to a subject is blurred too, instead of
+   staying sharp like a cut-out halo. */
+float cocN(vec2 uv){ float d0=texture(uDepth,uv).r, c0=abs(d0-uDf), m=c0;
+ for(int i=0;i<8;i++){ float a=float(i)*.7853982; m=max(m,abs(texture(uDepth,uv+vec2(cos(a),sin(a))*uDT*1.3).r-uDf)); }
+ return mix(c0,m,.7)*uK; }
 void main(){
- float cd=texture(uDepth,vUv).r; float cs=abs((cd-uDf)*uK);
+ float cd=texture(uDepth,vUv).r; float cs=cocN(vUv);
  vec3 c0=dec(textureLod(uPrep,vUv,uLod)); c0=min(c0, vec3(1.)+c0*step(cs,1.)); float tot=1.; vec3 acc=c0;
  float fg=0., r=uRS, ang=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  float seg = uBlades>2.5 ? 6.2831853/uBlades : 0.;
@@ -284,13 +289,19 @@ void main(){
   if(r>=uMaxR) break;
   float f=1.;
   if(seg>0.){ float a=mod(ang+.3,seg)-seg*.5; f=cos(seg*.5)/cos(a); }
-  vec2 tc=vUv+vec2(cos(ang),sin(ang))*uTexel*(r*f);
+  vec2 off=vec2(cos(ang),sin(ang))*(r*f), tc=vUv+off*uTexel;
   float sd=texture(uDepth,tc).r; float ss=abs((sd-uDf)*uK);
   if(sd<cd) ss=clamp(ss,0.,cs*2.);
-  float m=smoothstep(r-.5,r+.5,ss);
+  // Cat's-eye: towards the frame edges the lens barrel clips each disc into a lemon shape.
+  vec2 rad=(tc-.5)*uAspB;
+  float cat=1.-smoothstep(ss-.5,ss+.5,length(off+rad*uCat*ss*2.));
+  float m=smoothstep(r-.5,r+.5,ss)*cat;
   if(sd>cd) fg=max(fg,m*ss);
-  vec3 sc=dec(textureLod(uPrep,tc,uLod)); float ws=wgt(sc)*m;
-  acc+=ws*sc+(1.-m)*(acc/tot); tot+=ws+(1.-m);
+  // Longitudinal colour fringe: purple rims in front of the focus, green rims behind.
+  vec3 ca = sd>uDf ? vec3(1.,1.-uCA,1.) : vec3(1.-uCA,1.,1.-uCA);
+  vec3 m3=smoothstep(vec3(r-.5),vec3(r+.5),ss*ca)*cat;
+  vec3 sc=dec(textureLod(uPrep,tc,uLod));
+  acc+=m3*sc+(1.-m3)*(acc/tot); tot+=1.;
   r+=uRS/r; ang+=2.39996323;
  }
  vec3 c=acc/tot;
@@ -300,7 +311,14 @@ void main(){
    saturation, split toning, mono mix, fade, optional 3D LUT), vignette, grain. */
 const FS_COMP = HEAD + `precision highp sampler3D;
 uniform sampler2D uSrc, uBlur, uDepth; uniform sampler3D uLut;
-uniform float uDf, uK, uMaxR, uMode, uVig, uNoBlur, uSharp, uSpo; uniform vec2 uAsp, uImg;
+uniform float uDf, uK, uMaxR, uMode, uVig, uNoBlur, uSharp, uSpo, uNoise, uSeed; uniform vec2 uAsp, uImg, uDT;
+/* Edge-safe blur size: near depth edges use mostly the most out-of-focus value around,
+   so the band of background right next to a subject is blurred too, instead of
+   staying sharp like a cut-out halo. */
+float cocN(vec2 uv){ float d0=texture(uDepth,uv).r, c0=abs(d0-uDf), m=c0;
+ for(int i=0;i<8;i++){ float a=float(i)*.7853982; m=max(m,abs(texture(uDepth,uv+vec2(cos(a),sin(a))*uDT*1.3).r-uDf)); }
+ return mix(c0,m,.7)*uK; }
+
 /* Unsharp mask on the in-focus photo only (the bokeh is mixed in afterwards, so the
    background stays smooth). The radius follows the output scale, so the preview
    looks like the saved photo. Luminance only, with a small noise threshold. */
@@ -344,12 +362,17 @@ void main(){
  vec3 s=lin(texture(uSrc,vUv).rgb), c=s;
  if(uMode>.5){ o=vec4(pow(clamp(softclip(c),0.,1.),vec3(1./2.2)),1.); return; }
  if(uSharp>0.){ s=lin(sharpen()); c=s; }
+ float bw=0.;
  if(uNoBlur<.5){
   vec4 b=texture(uBlur,vUv);
-  float cs=max(abs((d-uDf)*uK), b.a*max(uMaxR,1.));
-  c=mix(s, dec(b), smoothstep(.35,1.4,cs));
+  float cs=max(cocN(vUv), b.a*max(uMaxR,1.));
+  bw=smoothstep(.35,1.4,cs);
+  c=mix(s, dec(b), bw);
  }
  vec3 g=grade(c);
+ // Put the photo's own sensor noise back into the blurred areas, as a real camera has it
+ // everywhere; without it the background looks pasted on.
+ if(uNoise>0. && bw>0.){ vec2 p=gl_FragCoord.xy+uSeed; g+=(hash(p)+hash(p+vec2(17.3,41.9))-1.)*2.45*uNoise*bw; }
  vec2 q=(vUv-.5)*uAsp; g*=1.-uVig*.7*smoothstep(.05,.55,dot(q,q));
  float l=dot(g,vec3(.2126,.7152,.0722));
  g+=(hash(floor(vUv*uImg/1.4))-.5)*uGrain*uStr*.1*(1.-abs(l*2.-1.)*.6);
@@ -391,6 +414,24 @@ let texSrc = null, texDepth = null;
 let depthF = null, gw = 0, gh = 0; // refined disparity 0..1 (1 = near)
 let df = 0.5, mode = 0, hasDepth = false, imgSeq = 0, live = false;
 const blurCache = { key: '', t: null };
+/* Sensor noise of a photo (0..1), robust estimate: median absolute Laplacian of a
+   centre crop at native resolution (Immerkaer); edges barely move the median. */
+let noiseSig = 0;
+function noiseOf(c) {
+  try {
+    const n = Math.min(384, c.width, c.height); if (n < 16) return 0;
+    const d = c.getContext('2d').getImageData((c.width - n) >> 1, (c.height - n) >> 1, n, n).data;
+    const L = new Float32Array(n * n); for (let i = 0; i < n * n; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    const hist = new Uint32Array(2048); let cnt = 0;
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+      const i = y * n + x;
+      const v = L[i - n - 1] - 2 * L[i - n] + L[i - n + 1] - 2 * L[i - 1] + 4 * L[i] - 2 * L[i + 1] + L[i + n - 1] - 2 * L[i + n] + L[i + n + 1];
+      hist[Math.min(2047, Math.round(Math.abs(v)))]++; cnt++;
+    }
+    let acc = 0, med = 0; for (; med < 2048; med++) { acc += hist[med]; if (acc >= cnt / 2) break; }
+    return Math.min(8, med / (0.6745 * 6)) / 255;
+  } catch (e) { return 0; }
+}
 
 function uploadSrc(c) {
   if (texSrc) gl.deleteTexture(texSrc);
@@ -454,6 +495,11 @@ function blurPass(hq, out, skip) {
     gl.uniform1f(PB.u('uDf'), df); gl.uniform1f(PB.u('uK'), K); gl.uniform1f(PB.u('uMaxR'), maxR);
     gl.uniform1f(PB.u('uRS'), RS); gl.uniform1f(PB.u('uLod'), lod);
     gl.uniform1f(PB.u('uBlades'), S.shape); gl.uniform1f(PB.u('uBoost'), HF ? S.boost : S.boost * 0.6);
+    // Wide open, real lenses show cat's-eye discs and colour fringes; both fade by about f/4.
+    const open = Math.min(1, Math.max(0, (4 - fN()) / 2.6));
+    gl.uniform1f(PB.u('uCat'), 0.5 * open); gl.uniform1f(PB.u('uCA'), 0.014 * open);
+    gl.uniform2f(PB.u('uDT'), 1 / gw, 1 / gh);
+    { const a = img.w / img.h; gl.uniform2f(PB.u('uAspB'), a >= 1 ? 1 : a, a >= 1 ? 1 / a : 1); }
     bind(0, P.t, PB, 'uPrep'); bind(1, texDepth, PB, 'uDepth');
     gl.enable(gl.SCISSOR_TEST);
     const step = hq || out ? 64 : bh;
@@ -469,6 +515,8 @@ function comp(info, st, m, spo) {
   gl.uniform1f(PC.u('uDf'), df); gl.uniform1f(PC.u('uK'), info.K); gl.uniform1f(PC.u('uMaxR'), info.maxR);
   gl.uniform1f(PC.u('uMode'), m === 2 && !hasDepth ? 1 : m); gl.uniform1f(PC.u('uNoBlur'), info.blur ? 0 : 1);
   gl.uniform1f(PC.u('uVig'), S.vig);
+  gl.uniform2f(PC.u('uDT'), 1 / (gw || 1), 1 / (gh || 1));
+  gl.uniform1f(PC.u('uNoise'), noiseSig / Math.max(1, spo || 1)); gl.uniform1f(PC.u('uSeed'), live ? (imgSeq % 61) * 13.7 : 0);
   gl.uniform1f(PC.u('uSharp'), S.sharp * 2.2); gl.uniform1f(PC.u('uSpo'), Math.max(1, spo || 1));
   const a = img.w / img.h; gl.uniform2f(PC.u('uAsp'), a >= 1 ? 1 : a, a >= 1 ? 1 / a : 1);
   gl.uniform2f(PC.u('uImg'), img.w, img.h);
@@ -766,6 +814,7 @@ async function ingest(src, opt = {}) {
     $('empty').hidden = true; cv.hidden = false; sizeCanvas();
     uploadSrc(c); ctlOn(false); $('bSave').disabled = true;
     // Shot from the live viewfinder: show its blur at once while the full-quality depth is computed.
+    noiseSig = noiseOf(c);
     if (opt.prelim) { setDepth(opt.prelim); df = opt.df; hasDepth = true; }
     render(true);
     await ensureModel(); if (my !== job) return;
@@ -774,7 +823,7 @@ async function ingest(src, opt = {}) {
     const r = await depthOf(c, w, h, false); if (my !== job) return;
     setDepth(r);
     df = focusUV ? depthAt(focusUV[0], focusUV[1], 4) : autoFocus(); hasDepth = true;
-    photo = { canvas: c, w, h, u8: r.u8, gw: r.w, gh: r.h };
+    photo = { canvas: c, w, h, u8: r.u8, gw: r.w, gh: r.h, noise: noiseSig };
     ctlOn(true); $('bSave').disabled = false;
     busy(null); render(true);
     status('点画面任意位置重新对焦 · 用时 ' + ((performance.now() - t0) / 1000).toFixed(1) + ' 秒');
@@ -876,7 +925,7 @@ function stopLive(restore) {
   if (restore) {
     busy(null);
     if (photo) {
-      img = { w: photo.w, h: photo.h, canvas: photo.canvas }; uploadSrc(photo.canvas);
+      img = { w: photo.w, h: photo.h, canvas: photo.canvas }; uploadSrc(photo.canvas); noiseSig = photo.noise || 0;
       setDepth({ u8: photo.u8, w: photo.gw, h: photo.gh }); df = photo.df ?? autoFocus(); hasDepth = true; focusUV = null;
       ctlOn(true); $('bSave').disabled = false; thumbsFor = ''; schedule(true);
       status('点画面任意位置重新对焦');
@@ -973,6 +1022,7 @@ async function pumpDepth() {
     setDepth(r);
     const target = focusUV ? depthAt(focusUV[0], focusUV[1], 2) : autoFocus();
     df = liveDepthN === 0 ? target : df + (target - df) * 0.55;
+    if (liveDepthN % 8 === 0) noiseSig = noiseOf(liveCv);
     liveDepthN++; hasDepth = true; ctlOn(true);
     if (liveDepthN === 2) { thumbsFor = ''; makeThumbs(); }
   } catch (e) { console.error(e); }
