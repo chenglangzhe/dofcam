@@ -74,6 +74,18 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .seg button[aria-pressed=true]{background:#34343a;color:var(--acc)}
 .sl{display:grid;font-size:12px;color:var(--mute);line-height:1}
 .sl input{height:26px}
+.styles{display:grid;gap:6px}
+.str{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.str output{font-family:var(--num);font-size:14px;color:var(--ink);min-width:3.2em;text-align:right}
+.str input{width:110px;height:26px}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 -16px;padding:0 16px 2px}
+.chips::-webkit-scrollbar{display:none}
+.st{flex:none;width:64px;border:0;background:none;padding:0;display:grid;gap:4px;justify-items:center;font-size:12px;line-height:1.2;color:#bdb8b0;scroll-snap-align:start;cursor:pointer}
+.st i{display:grid;place-items:center;width:64px;height:46px;border-radius:9px;background-size:cover;background-position:center;border:2px solid transparent;font-style:normal;font-size:22px;color:var(--mute)}
+.st[aria-pressed=true] i{border-color:var(--acc)}
+.st[aria-pressed=true]{color:var(--ink)}
+.st span{white-space:nowrap}
+.st.add i{border:1.5px dashed #444;background:#1a1a1d}
 .shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
 .side{justify-self:start;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;font-size:12px;color:#d9d4cc;min-width:56px;padding:4px}
 .side svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6}
@@ -155,6 +167,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <label class="sl">光斑亮度<input type="range" id="boost" min="0" max="1" step="0.05" value="0.5"></label>
       <label class="sl">暗角<input type="range" id="vig" min="0" max="1" step="0.05" value="0"></label>
     </div>
+    <div class="styles">
+      <div class="aphead"><span>风格</span><label class="str">强度 <output id="strv">100%</output><input type="range" id="str" min="0" max="1" step="0.05" value="1" aria-label="风格强度"></label></div>
+      <div class="chips" id="styles" role="group" aria-label="拍照风格"></div>
+      <input type="file" id="fLut" accept=".cube" hidden>
+    </div>
     <div class="shoot">
       <label class="side btn" for="fPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>相册</label>
       <input type="file" id="fPick" accept="image/*" hidden>
@@ -182,7 +199,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 {
 const $ = id => document.getElementById(id);
 const STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16];
-const S = { ap: 2, shape: 0, boost: 0.5, vig: 0 };
+const S = { ap: 2, shape: 0, boost: 0.5, vig: 0, style: 'std', str: 1 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('dofcam') || '{}')); } catch (e) {}
 const persist = () => { try { localStorage.setItem('dofcam', JSON.stringify(S)); } catch (e) {} };
 
@@ -248,8 +265,29 @@ void main(){
  vec3 c=acc/tot;
  o=vec4(uEnc>.5 ? sqrt(c) : c, max(cs,fg)/max(uMaxR,1.));
 }`;
-const FS_COMP = HEAD + `uniform sampler2D uSrc, uBlur, uDepth;
-uniform float uDf, uK, uMaxR, uMode, uVig; uniform vec2 uAsp;
+/* Composite: sharp/blurred mix, then the colour style (white balance, curve,
+   saturation, split toning, mono mix, fade, optional 3D LUT), vignette, grain. */
+const FS_COMP = HEAD + `precision highp sampler3D;
+uniform sampler2D uSrc, uBlur, uDepth; uniform sampler3D uLut;
+uniform float uDf, uK, uMaxR, uMode, uVig, uNoBlur; uniform vec2 uAsp, uImg;
+uniform float uExp, uCon, uSat, uVib, uTemp, uTint, uFade, uMono, uGrain, uStr, uLutAmt, uLutN;
+uniform vec3 uSh, uHi, uMix;
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+vec3 softclip(vec3 c){ float mx=max(c.r,max(c.g,c.b)); return mx>1. ? mix(c/mx, vec3(1.), .35*smoothstep(1.,6.,mx)) : c; }
+vec3 grade(vec3 c){
+ vec3 g0=pow(clamp(softclip(c),0.,1.),vec3(1./2.2));
+ vec3 wb=vec3(1.+uTemp, 1.-uTint*.5, 1.-uTemp); wb/=dot(wb,vec3(.2126,.7152,.0722));
+ vec3 x=pow(clamp(softclip(c*wb*exp2(uExp)),0.,1.),vec3(1./2.2));
+ vec3 g = uCon>=1. ? mix(x, x*x*(3.-2.*x), clamp((uCon-1.)*2.2,0.,1.)) : vec3(.5)+(x-.5)*uCon;
+ g=mix(g, vec3(dot(g,uMix)), uMono);
+ float l=dot(g,vec3(.2126,.7152,.0722));
+ float s=max(g.r,max(g.g,g.b))-min(g.r,min(g.g,g.b));
+ g=mix(vec3(l), g, uSat*(1.+uVib*(1.-s)));
+ g+=uSh*(1.-l)*(1.-l)*2.+uHi*l*l*2.;
+ g=mix(vec3(uFade), vec3(1.-uFade*.25), clamp(g,0.,1.));
+ if(uLutAmt>0.){ vec3 t=clamp(g,0.,1.)*(uLutN-1.)/uLutN+.5/uLutN; g=mix(g, texture(uLut,t).rgb, uLutAmt); }
+ return mix(g0, clamp(g,0.,1.), uStr);
+}
 vec3 turbo(float x){ x=clamp(x,0.,1.);
  vec4 v4=vec4(1.,x,x*x,x*x*x); vec2 v2=v4.zw*v4.z;
  return vec3(dot(v4,vec4(.13572138,4.6153926,-42.66032258,132.13108234))+dot(v2,vec2(-152.94239396,59.28637943)),
@@ -259,15 +297,17 @@ void main(){
  float d=texture(uDepth,vUv).r;
  if(uMode>1.5){ o=vec4(turbo(d),1.); return; }
  vec3 s=lin(texture(uSrc,vUv).rgb), c=s;
- if(uMode<.5){
+ if(uMode>.5){ o=vec4(pow(clamp(softclip(c),0.,1.),vec3(1./2.2)),1.); return; }
+ if(uNoBlur<.5){
   vec4 b=texture(uBlur,vUv);
   float cs=max(abs((d-uDf)*uK), b.a*max(uMaxR,1.));
   c=mix(s, dec(b), smoothstep(.35,1.4,cs));
-  vec2 q=(vUv-.5)*uAsp; c*=1.-uVig*.75*smoothstep(.05,.55,dot(q,q));
  }
- float mx=max(c.r,max(c.g,c.b));
- if(mx>1.) c=mix(c/mx, vec3(1.), .35*smoothstep(1.,6.,mx));
- o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.);
+ vec3 g=grade(c);
+ vec2 q=(vUv-.5)*uAsp; g*=1.-uVig*.7*smoothstep(.05,.55,dot(q,q));
+ float l=dot(g,vec3(.2126,.7152,.0722));
+ g+=(hash(floor(vUv*uImg/1.4))-.5)*uGrain*uStr*.1*(1.-abs(l*2.-1.)*.6);
+ o=vec4(clamp(g,0.,1.),1.);
 }`;
 
 function compile(fs) {
@@ -288,7 +328,10 @@ function setTex(t, min, mag) {
 const targets = {};
 function target(key, w, h) {
   const k = key + w + 'x' + h; if (targets[k]) return targets[k];
-  for (const n in targets) if (n.startsWith(key)) { gl.deleteTexture(targets[n].t); gl.deleteFramebuffer(targets[n].f); delete targets[n]; }
+  for (const n in targets) if (n.startsWith(key)) {
+    if (blurCache.t === targets[n]) blurCache.key = '';
+    gl.deleteTexture(targets[n].t); gl.deleteFramebuffer(targets[n].f); delete targets[n];
+  }
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texImage2D(gl.TEXTURE_2D, 0, HF ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, HF ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
   setTex(t, gl.LINEAR);
@@ -300,7 +343,8 @@ function target(key, w, h) {
 let img = null;            // {w,h,canvas}
 let texSrc = null, texDepth = null;
 let depthF = null, gw = 0, gh = 0; // refined disparity 0..1 (1 = near)
-let df = 0.5, mode = 0, hasDepth = false;
+let df = 0.5, mode = 0, hasDepth = false, imgSeq = 0;
+const blurCache = { key: '', t: null };
 
 function uploadSrc(c) {
   if (texSrc) gl.deleteTexture(texSrc);
@@ -308,8 +352,10 @@ function uploadSrc(c) {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
   gl.generateMipmap(gl.TEXTURE_2D); setTex(texSrc, gl.LINEAR_MIPMAP_LINEAR);
+  imgSeq++;
 }
 function uploadDepth(u8, w, h) {
+  imgSeq++;
   if (texDepth) gl.deleteTexture(texDepth);
   texDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texDepth);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -326,18 +372,21 @@ function fit() {
 }
 function bind(unit, t, prog, name) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(prog.u(name), unit); }
 
-function render(hq, out) {
-  if (!img || !texSrc || !PC) return;
-  const doBlur = mode === 0 && hasDepth;
+/* Blur buffer for the current photo, focus and lens settings. Reused when only
+   the colour style changes, so switching styles is instant. */
+function blurPass(hq, out, skip) {
   const B = out ? 1600 : hq ? 1280 : 560, NS = out ? 1000 : hq ? 800 : 220;
   const sc = Math.min(1, B / Math.max(img.w, img.h));
   const bw = Math.max(2, Math.round(img.w * sc)), bh = Math.max(2, Math.round(img.h * sc));
   const K = 0.06 * Math.max(bw, bh) * (1.4 / fN());
   const maxR = Math.max(1, K * Math.max(df, 1 - df)) + 1;
-  let blur = null;
+  const info = { K, maxR, blur: null };
+  if (!hasDepth || skip) return info;
+  const key = [imgSeq, bw, bh, NS, df, S.ap, S.shape, S.boost].join();
+  if (blurCache.key === key && blurCache.t) { info.blur = blurCache.t; return info; }
   gl.disable(gl.BLEND);
-  if (doBlur) {
-    const P = target('p', bw, bh); blur = target('b', bw, bh);
+  {
+    const P = target('p', bw, bh), blur = target('b', bw, bh);
     const RS = Math.max(0.5, maxR * maxR / (2 * NS));
     const lod = Math.max(0, Math.log2(Math.sqrt(2 * Math.PI * RS)) + 0.3);
     const enc = HF ? 0 : 1;
@@ -363,21 +412,127 @@ function render(hq, out) {
     const step = hq || out ? 64 : bh;
     for (let y = 0; y < bh; y += step) { gl.scissor(0, y, bw, step); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); }
     gl.disable(gl.SCISSOR_TEST);
+    blurCache.key = key; blurCache.t = blur; info.blur = blur;
   }
-  let r;
+  return info;
+}
+function comp(info, st, m) {
+  gl.useProgram(PC.p);
+  gl.uniform1f(PC.u('uEnc'), HF ? 0 : 1);
+  gl.uniform1f(PC.u('uDf'), df); gl.uniform1f(PC.u('uK'), info.K); gl.uniform1f(PC.u('uMaxR'), info.maxR);
+  gl.uniform1f(PC.u('uMode'), m === 2 && !hasDepth ? 1 : m); gl.uniform1f(PC.u('uNoBlur'), info.blur ? 0 : 1);
+  gl.uniform1f(PC.u('uVig'), S.vig);
+  const a = img.w / img.h; gl.uniform2f(PC.u('uAsp'), a >= 1 ? 1 : a, a >= 1 ? 1 / a : 1);
+  gl.uniform2f(PC.u('uImg'), img.w, img.h);
+  const p = styleParams(st);
+  gl.uniform1f(PC.u('uExp'), p.exp); gl.uniform1f(PC.u('uCon'), p.con); gl.uniform1f(PC.u('uSat'), p.sat);
+  gl.uniform1f(PC.u('uVib'), p.vib); gl.uniform1f(PC.u('uTemp'), p.temp); gl.uniform1f(PC.u('uTint'), p.tint);
+  gl.uniform1f(PC.u('uFade'), p.fade); gl.uniform1f(PC.u('uMono'), p.mono); gl.uniform1f(PC.u('uGrain'), p.grain);
+  gl.uniform3fv(PC.u('uSh'), p.sh); gl.uniform3fv(PC.u('uHi'), p.hi); gl.uniform3fv(PC.u('uMix'), p.mix);
+  gl.uniform1f(PC.u('uStr'), st.id === 'std' ? 0 : S.str);
+  gl.uniform1f(PC.u('uLutAmt'), p.lut && lut ? 1 : 0); gl.uniform1f(PC.u('uLutN'), lut ? lut.n : 2);
+  bind(0, texSrc, PC, 'uSrc'); bind(1, info.blur ? info.blur.t : texSrc, PC, 'uBlur'); bind(2, texDepth || texSrc, PC, 'uDepth');
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_3D, lut ? lut.t : lutId); gl.uniform1i(PC.u('uLut'), 3);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function render(hq, out) {
+  if (!img || !texSrc || !PC) return;
+  const info = blurPass(hq, out, mode !== 0);
   if (out) { gl.bindFramebuffer(gl.FRAMEBUFFER, out.f); gl.viewport(0, 0, out.w, out.h); }
   else {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    r = fit(); gl.viewport(r.x, cv.height - r.y - r.h, r.w, r.h);
+    const r = fit(); gl.viewport(r.x, cv.height - r.y - r.h, r.w, r.h);
   }
-  gl.useProgram(PC.p);
-  gl.uniform1f(PC.u('uFlip'), out ? 0 : 1); gl.uniform1f(PC.u('uEnc'), HF ? 0 : 1);
-  gl.uniform1f(PC.u('uDf'), df); gl.uniform1f(PC.u('uK'), K); gl.uniform1f(PC.u('uMaxR'), maxR);
-  gl.uniform1f(PC.u('uMode'), hasDepth ? mode : 1); gl.uniform1f(PC.u('uVig'), S.vig);
-  const a = img.w / img.h; gl.uniform2f(PC.u('uAsp'), a >= 1 ? 1 : a, a >= 1 ? 1 / a : 1);
-  bind(0, texSrc, PC, 'uSrc'); bind(1, blur ? blur.t : texSrc, PC, 'uBlur'); bind(2, texDepth || texSrc, PC, 'uDepth');
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.useProgram(PC.p); gl.uniform1f(PC.u('uFlip'), out ? 0 : 1);
+  comp(info, curStyle(), mode);
+  if (hq && !out && thumbsFor !== imgSeq + ':' + (lut ? lut.name : '')) setTimeout(makeThumbs, 0);
+}
+
+/* ---------- colour styles ---------- */
+const STYLES = [
+  { id: 'std', name: '原色' },
+  { id: 'vivid', name: '鲜艳风景', con: 1.14, sat: 1.22, vib: .35, temp: .02 },
+  { id: 'clear', name: '通透蓝天', con: 1.08, sat: 1.06, vib: .35, temp: -.06, exp: .05, hi: [-.01, .006, .02] },
+  { id: 'golden', name: '金色时刻', con: 1.1, sat: 1.12, temp: .13, sh: [-.012, 0, .02], hi: [.04, .02, -.03] },
+  { id: 'street', name: '街头纪实', con: 1.28, sat: .8, fade: .035, sh: [-.006, .006, .012], grain: .45 },
+  { id: 'film', name: '复古胶片', con: .96, sat: .86, temp: .07, fade: .07, sh: [-.015, .01, .02], hi: [.025, .018, -.01], grain: .55 },
+  { id: 'cine', name: '青橙电影', con: 1.14, sat: .96, sh: [-.03, .006, .035], hi: [.035, .012, -.03] },
+  { id: 'neon', name: '霓虹夜色', exp: -.08, con: 1.18, sat: 1.3, vib: .25, temp: -.06, tint: .06, sh: [.004, -.01, .03], hi: [.03, -.012, .03] },
+  { id: 'warmnight', name: '暖光夜景', exp: -.05, con: 1.12, sat: 1.1, temp: .11, sh: [-.008, 0, .015], hi: [.03, .012, -.015] },
+  { id: 'bwhard', name: '浓郁黑白', mono: 1, mix: [.55, .38, .07], con: 1.4, grain: .3 },
+  { id: 'bwsoft', name: '柔和黑白', mono: 1, mix: [.3, .59, .11], con: .92, fade: .05, grain: .25 },
+];
+const DEF = { exp: 0, con: 1, sat: 1, vib: 0, temp: 0, tint: 0, fade: 0, mono: 0, grain: 0, lut: 0, sh: [0, 0, 0], hi: [0, 0, 0], mix: [.2126, .7152, .0722] };
+const styleParams = st => ({ ...DEF, ...st });
+let lut = null; // {t, n, name}
+const lutStyle = () => ({ id: 'lut', name: lut ? lut.name : 'LUT', lut: 1 });
+const allStyles = () => lut ? [...STYLES, lutStyle()] : STYLES;
+const curStyle = () => allStyles().find(s => s.id === S.style) || STYLES[0];
+let lutId = null;
+if (gl) {
+  lutId = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, lutId);
+  const id = new Uint8Array(32); for (let i = 0; i < 8; i++) { id[i * 4] = (i & 1) * 255; id[i * 4 + 1] = (i >> 1 & 1) * 255; id[i * 4 + 2] = (i >> 2 & 1) * 255; id[i * 4 + 3] = 255; }
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 2, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, id);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+function parseCube(text) {
+  let n = 0; const d = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim(); if (!l || l[0] === '#') continue;
+    const p = l.split(/\s+/), k = p[0].toUpperCase();
+    if (k === 'LUT_3D_SIZE') n = +p[1];
+    else if (k === 'LUT_1D_SIZE') throw new Error('只支持 3D LUT');
+    else if (/^[-+.\d]/.test(k)) d.push(+p[0], +p[1], +p[2]);
+  }
+  if (!n || n < 2 || n > 128 || d.length !== n * n * n * 3) throw new Error('LUT 文件格式不对');
+  const u8 = new Uint8Array(n * n * n * 4);
+  for (let i = 0; i < n * n * n; i++) { for (let c = 0; c < 3; c++) u8[i * 4 + c] = Math.round(Math.min(1, Math.max(0, d[i * 3 + c])) * 255); u8[i * 4 + 3] = 255; }
+  return { n, u8 };
+}
+function setLut(text, name) {
+  const { n, u8 } = parseCube(text);
+  if (lut) gl.deleteTexture(lut.t);
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, n, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, u8);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  lut = { t, n, name: String(name).replace(/\.cube$/i, '').slice(0, 12) || 'LUT' };
+}
+
+/* Style chips with live thumbnails of the current photo. */
+let thumbsFor = '';
+const thumbs = {};
+function makeThumbs() {
+  if (!img || !texSrc) return;
+  const key = imgSeq + ':' + (lut ? lut.name : ''); if (thumbsFor === key) return;
+  const tw = 128, th = Math.max(32, Math.round(128 * Math.min(1.4, img.h / img.w)));
+  const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, tw, th);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+  gl.viewport(0, 0, tw, th);
+  const info = blurPass(true, false);
+  const c = document.createElement('canvas'); c.width = tw; c.height = th; const x = c.getContext('2d');
+  const px = new Uint8ClampedArray(tw * th * 4);
+  const keepStr = S.str; S.str = 1;
+  for (const st of allStyles()) {
+    gl.useProgram(PC.p); gl.uniform1f(PC.u('uFlip'), 0);
+    comp(info, st, 0);
+    gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    x.putImageData(new ImageData(px, tw, th), 0, 0);
+    thumbs[st.id] = c.toDataURL('image/jpeg', 0.8);
+  }
+  S.str = keepStr;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteRenderbuffer(rb);
+  thumbsFor = key; drawChips();
+}
+const SW = { std: '#777,#aaa', vivid: '#1f7a3a,#3aa0e0', clear: '#2b6fc4,#cfe6f7', golden: '#c6702a,#f3c46b', street: '#2a2c2e,#9a9890', film: '#6f6a52,#e3c99a', cine: '#155a62,#e08a4a', neon: '#3a1e6e,#ff4fa0', warmnight: '#2a1a12,#f0a050', bwhard: '#000,#fff', bwsoft: '#555,#ddd', lut: '#444,#999' };
+function drawChips() {
+  const el = $('styles');
+  el.innerHTML = allStyles().map(s => `<button class="st" data-id="${s.id}" aria-pressed="${s.id === S.style}"><i style="${thumbs[s.id] && thumbsFor ? `background-image:url(${thumbs[s.id]})` : `background:linear-gradient(135deg,${SW[s.id] || SW.lut})`}"></i><span></span></button>`).join('')
+    + `<button class="st add" id="bLut"><i>+</i><span>导入 LUT</span></button>`;
+  el.querySelectorAll('.st:not(.add) span').forEach((sp, i) => { sp.textContent = allStyles()[i].name; });
 }
 let raf = 0, hqTimer = 0;
 function schedule(hq) {
@@ -398,6 +553,8 @@ function syncUI() {
   $('ap').value = S.ap; $('boost').value = S.boost; $('vig').value = S.vig;
   $('fval').innerHTML = '<i>f</i>/' + fmtN(fN());
   for (const b of $('shape').children) b.setAttribute('aria-pressed', String(+b.dataset.v === S.shape));
+  $('str').value = S.str; $('strv').textContent = Math.round(S.str * 100) + '%';
+  for (const b of $('styles').querySelectorAll('.st[data-id]')) b.setAttribute('aria-pressed', String(b.dataset.id === curStyle().id));
 }
 function changed(hq) { syncUI(); persist(); schedule(hq); }
 $('ap').addEventListener('input', e => { S.ap = +e.target.value; changed(false); });
@@ -406,6 +563,21 @@ $('ticks').addEventListener('click', e => { const s = e.target.closest('span'); 
 $('boost').addEventListener('input', e => { S.boost = +e.target.value; changed(false); });
 $('vig').addEventListener('input', e => { S.vig = +e.target.value; changed(false); });
 $('shape').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.shape = +b.dataset.v; changed(true); } });
+$('str').addEventListener('input', e => { S.str = +e.target.value; changed(true); });
+$('styles').addEventListener('click', e => {
+  const b = e.target.closest('.st'); if (!b) return;
+  if (b.id === 'bLut') { $('fLut').click(); return; }
+  S.style = b.dataset.id; changed(true);
+});
+$('fLut').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const text = await f.text(); setLut(text, f.name);
+    try { if (text.length < 1.8e6) { localStorage.setItem('dofcam-lut', text); localStorage.setItem('dofcam-lut-name', f.name); } } catch (err) {}
+    S.style = 'lut'; thumbsFor = ''; drawChips(); changed(true);
+    status('已导入 LUT：' + lut.name);
+  } catch (err) { status('导入失败：' + err.message); }
+});
 
 $('bDepth').addEventListener('click', () => { mode = mode === 2 ? 0 : 2; $('bDepth').setAttribute('aria-pressed', String(mode === 2)); schedule(true); });
 const orig = on => { if (!hasDepth) return; mode = on ? 1 : ($('bDepth').getAttribute('aria-pressed') === 'true' ? 2 : 0); $('bOrig').setAttribute('aria-pressed', String(on)); render(true); };
@@ -704,7 +876,8 @@ shutter.tabIndex = 0;
 shutter.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stream ? shutter.click() : $('fCam').click(); } });
 
 /* ---------- boot ---------- */
-syncUI();
+if (gl) { try { const t = localStorage.getItem('dofcam-lut'); if (t) setLut(t, localStorage.getItem('dofcam-lut-name') || 'LUT'); } catch (e) {} }
+drawChips(); syncUI();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('离线缓存不可用', e));
 }
 </script>
