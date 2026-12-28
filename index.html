@@ -59,9 +59,11 @@ header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.02em;white-spa
 @keyframes ind{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
 #afLock{position:absolute;left:12px;bottom:14px;z-index:2;color:var(--acc);border-color:rgba(255,91,58,.5)}
 #bNative{position:absolute;right:12px;bottom:14px;z-index:2}
-#zoom{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:6px}
-#zoom button{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.55);font-family:var(--num);font-size:15px}
-#zoom button[aria-pressed=true]{color:var(--acc)}
+#zoom{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);touch-action:none;user-select:none;-webkit-user-select:none;cursor:ew-resize}
+#zoom button{min-width:34px;height:34px;padding:0 4px;border-radius:999px;border:0;background:rgba(255,255,255,.08);font-family:var(--num);font-size:13px;color:#e8e3da;transition:min-width .15s,background .15s;touch-action:none}
+#zoom button[aria-pressed=true]{min-width:46px;background:rgba(255,255,255,.18);color:var(--acc);font-size:15px;font-weight:600}
+#zoom.drag{outline:1.5px solid rgba(255,91,58,.6)}
+#gl{touch-action:none}
 #panel{background:var(--panel);border-top:1px solid var(--line);padding:0 0 calc(8px + env(safe-area-inset-bottom));display:grid}
 #ctl{height:104px;padding:8px 16px 0;display:grid}
 .pane{display:grid;align-content:center;gap:6px;min-height:0}
@@ -784,8 +786,19 @@ async function ingest(src, opt = {}) {
 for (const id of ['fCam', 'fPick']) $(id).addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { stopLive(false); ingest(f); } });
 
 /* ---------- tap to focus ---------- */
-let down = null;
-cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+let down = null, pinch = null;
+const pts = new Map(), pdist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+cv.addEventListener('pointerdown', e => {
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 2) { down = null; if (live) { pinch = { d: pdist(), z: Z.cur }; cancelAnimationFrame(Z.anim); } }
+  else if (pts.size === 1) down = { x: e.clientX, y: e.clientY };
+});
+cv.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pts.size >= 2) setZoom(pinch.z * pdist() / pinch.d);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) cv.addEventListener(ev, e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; });
+document.addEventListener('gesturestart', e => e.preventDefault()); // Safari: no page zoom on pinch
 cv.addEventListener('pointerup', e => {
   if (!down || !img) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 12) return;
   const rc = cv.getBoundingClientRect(), d = cv.width / rc.width, f = fit();
@@ -854,7 +867,8 @@ function setShootUI() {
 }
 function stopLive(restore) {
   if (stream) for (const t of stream.getTracks()) t.stop();
-  const was = live; stream = null; live = false; liveSeq++; vid.srcObject = null; $('zoom').hidden = true;
+  const was = live; stream = null; live = false; liveSeq++; tickSeq++; vid.srcObject = null; $('zoom').hidden = true;
+  Z.track = null; cancelAnimationFrame(Z.anim);
   // The live texture is either still on screen (the next uploadSrc frees it) or unused.
   if (liveTex) { if (texSrc !== liveTex) gl.deleteTexture(liveTex); liveTex = null; }
   setShootUI();
@@ -875,7 +889,7 @@ function stopLive(restore) {
 async function startLive() {
   if (live) return;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
+    stream = await openCamera();
   } catch (e) {
     stream = null; liveDenied = true; setShootUI();
     status(e && e.name === 'NotFoundError' ? '没有找到摄像头，再按快门会打开系统相机' : '不能打开实时取景，再按快门会打开系统相机');
@@ -888,22 +902,24 @@ async function startLive() {
   vid.srcObject = stream;
   try { await vid.play(); } catch (e) {}
   setShootUI(); lastTick = 0; frameEma = 0;
-  status('实时取景 ' + vid.videoWidth + '×' + vid.videoHeight + ' · 点画面对焦');
-  const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+  const lbl = setupZoom(stream.getVideoTracks()[0]);
+  status('实时取景 · ' + (lbl || (vid.videoWidth + '×' + vid.videoHeight)) + ' · ' + fmtZ(Z.min) + '–' + fmtZ(Z.max) + '×');
   lensFocus(null);
-  if (cap.zoom && cap.zoom.max > cap.zoom.min) {
-    const zs = [1, 2, 3, 5].filter(z => z >= cap.zoom.min && z <= cap.zoom.max);
-    if (zs.length > 1) { $('zoom').innerHTML = zs.map(z => `<button data-z="${z}" aria-pressed="${z === 1}">${z}×</button>`).join(''); $('zoom').hidden = false; }
-  }
   if (!ready) ensureModel().then(() => { if (live) busy(null); }, e => { if (live) { busy(null); status('模型载入失败：' + e.message); } });
-  const seq = liveSeq;
+  startTick();
+}
+let tickSeq = 0;
+function startTick() {
+  const seq = ++tickSeq;
   const tick = () => {
-    if (!live || seq !== liveSeq) return;
+    if (!live || seq !== tickSeq) return;
     liveFrame();
     if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
   };
   tick();
 }
+// Without lens zoom the picture is cropped around the centre.
+function cropRect(w, h) { const f = Z.hw ? 1 : Math.max(1, Z.cur / Z.min), cw = w / f, ch = h / f; return [(w - cw) / 2, (h - ch) / 2, cw, ch]; }
 /* Live image size: as many pixels as the screen shows (up to 1920 on the long side),
    so the viewfinder is not upscaled. If the phone cannot keep up, it steps down. */
 let liveCap = 1920, frameEma = 0, lastTick = 0, slowSince = 0;
@@ -923,14 +939,15 @@ function pace(now) {
 function liveFrame() {
   const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
   pace(performance.now());
-  const [lw, lh] = liveSize(w, h);
+  const [sx, sy, cw, ch] = cropRect(w, h);
+  const [lw, lh] = liveSize(cw, ch);
   if (!liveCv) { liveCv = document.createElement('canvas'); liveCv.x = liveCv.getContext('2d'); }
   if (liveCv.width !== lw || liveCv.height !== lh) {
     if (Math.abs(lw / lh - liveCv.width / liveCv.height) > 0.02) { liveDepthN = 0; hasDepth = false; } // new aspect: old depth no longer fits
     liveCv.width = lw; liveCv.height = lh;
   }
   liveCv.x.imageSmoothingEnabled = true; liveCv.x.imageSmoothingQuality = 'high';
-  liveCv.x.drawImage(vid, 0, 0, lw, lh);
+  liveCv.x.drawImage(vid, sx, sy, cw, ch, 0, 0, lw, lh);
   // Reuse one texture for the video so frames do not allocate.
   if (texSrc !== liveTex || !liveTex || liveTex.w !== lw || liveTex.h !== lh) {
     if (texSrc && texSrc !== liveTex) gl.deleteTexture(texSrc);
@@ -964,9 +981,9 @@ async function pumpDepth() {
 function flash() { const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 function capture() {
   const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
-  const s = Math.min(1, MAXS / Math.max(w, h));
-  const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
-  c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+  const [sx, sy, cw, ch] = cropRect(w, h), s = Math.min(1, MAXS / Math.max(cw, ch));
+  const c = document.createElement('canvas'); c.width = Math.round(cw * s); c.height = Math.round(ch * s);
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(vid, sx, sy, cw, ch, 0, 0, c.width, c.height);
   const prelim = hasDepth ? { u8: depthF.slice(), w: gw, h: gh } : null, fu = focusUV, d0 = df;
   flash(); stopLive(false);
   ingest(c, { prelim, focusUV: fu, df: d0 });
@@ -983,10 +1000,109 @@ function lensFocus(uv) {
   if (Object.keys(adv).length) tr.applyConstraints({ advanced: [adv] }).catch(() => {});
 }
 $('bNative').addEventListener('click', () => { stopLive(true); $('fCam').click(); });
-$('zoom').addEventListener('click', async e => {
-  const b = e.target.closest('button'); if (!b || !stream) return;
-  try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: +b.dataset.z }] }); for (const x of $('zoom').children) x.setAttribute('aria-pressed', String(x === b)); } catch (err) {}
-});
+/* ---------- lenses and zoom ----------
+   iPhone Pro models offer a "triple camera" that combines ultra-wide, wide and telephoto
+   and switches lens by itself as the zoom changes, like the Camera app. The page picks it
+   when available; zoom is continuous (drag the zoom bar or pinch the viewfinder). */
+const LENS = { triple: /triple|三镜头|三摄/i, dualWide: /dual wide|双广角/i, dual: /dual|双镜头|双摄/i, ultra: /ultra|超广角/i, tele: /tele|长焦/i, back: /back|rear|后置|后/i, front: /front|前置/i };
+function rankCam(l) {
+  if (LENS.front.test(l)) return -1; if (LENS.triple.test(l)) return 5; if (LENS.dualWide.test(l)) return 4;
+  if (LENS.ultra.test(l) || LENS.tele.test(l)) return 1; if (LENS.dual.test(l)) return 3; return LENS.back.test(l) ? 2 : 0;
+}
+const hasUltra = l => LENS.triple.test(l) || LENS.dualWide.test(l) || LENS.ultra.test(l);
+const isVirtual = l => LENS.triple.test(l) || LENS.dualWide.test(l);
+const VIDEO = { width: { ideal: 4032 }, height: { ideal: 3024 } };
+const gum = v => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...VIDEO, ...v } });
+let cams = [];
+async function openCamera() {
+  let saved = null; try { saved = localStorage.getItem('dofcam-cam'); } catch (e) {}
+  let s = null;
+  if (saved) { try { s = await gum({ deviceId: { exact: saved } }); } catch (e) { s = null; } }
+  if (!s) s = await gum({ facingMode: { ideal: 'environment' } });
+  try {
+    cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.label && rankCam(d.label) >= 0);
+    const tr = s.getVideoTracks()[0], best = cams.slice().sort((a, b) => rankCam(b.label) - rankCam(a.label))[0];
+    if (best && rankCam(best.label) > rankCam(tr.label || '') && best.deviceId !== tr.getSettings().deviceId) {
+      for (const t of s.getTracks()) t.stop();
+      try { s = await gum({ deviceId: { exact: best.deviceId } }); } catch (e) { s = await gum({ facingMode: { ideal: 'environment' } }); }
+    }
+    const id = s.getVideoTracks()[0].getSettings().deviceId;
+    if (id) localStorage.setItem('dofcam-cam', id);
+  } catch (e) {}
+  return s;
+}
+const Z = { hw: false, k: 1, min: 1, max: 1, cur: 1, track: null, alt: null, presets: [], busy: false, want: null, anim: 0 };
+const fmtZ = v => v < 0.995 ? v.toFixed(1) : Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1);
+function setupZoom(track, start) {
+  Z.track = track; Z.busy = false; Z.want = null; cancelAnimationFrame(Z.anim);
+  const cap = track.getCapabilities ? track.getCapabilities() : {}, l = track.label || '', zc = cap.zoom;
+  Z.hw = !!(zc && zc.max > zc.min);
+  // Zoom factor 1 on a camera with an ultra-wide is the 0.5x view, unless the browser already reports it that way.
+  Z.k = hasUltra(l) && (!Z.hw || zc.min >= 0.99) ? 0.5 : 1;
+  if (Z.hw) { Z.min = zc.min * Z.k; Z.max = Math.min(zc.max * Z.k, 15); }
+  else { Z.min = Z.k; Z.max = Z.k * 5; } // no lens zoom: crop the picture instead
+  Z.alt = null;
+  if (!isVirtual(l)) { // separate lenses: switch camera for 0.5x / back to 1x
+    if (!hasUltra(l)) { const u = cams.find(d => LENS.ultra.test(d.label)); if (u) Z.alt = { disp: 0.5, id: u.deviceId }; }
+    else { const m = cams.filter(d => !hasUltra(d.label) && !LENS.tele.test(d.label)).sort((a, b) => rankCam(b.label) - rankCam(a.label))[0]; if (m) { Z.alt = { disp: 1, id: m.deviceId }; Z.max = Math.min(Z.max, 0.99); } }
+  }
+  Z.presets = [0.5, 1, 2, 3, 5, 10].filter(p => p >= Z.min - 0.01 && p <= Z.max + 0.01);
+  if (Z.alt && !Z.presets.includes(Z.alt.disp)) Z.presets.push(Z.alt.disp);
+  Z.presets.sort((a, b) => a - b);
+  $('zoom').innerHTML = Z.presets.map(p => `<button data-z="${p}" aria-label="${fmtZ(p)} 倍"></button>`).join('');
+  $('zoom').hidden = Z.presets.length < 2 && Z.max < Z.min * 1.05;
+  Z.cur = 0; setZoom(start ?? Math.min(Z.max, Math.max(Z.min, 1)));
+  return /相机|镜头|camera/i.test(l) ? l : ''; // readable camera name only
+}
+const clampZ = v => Math.min(Z.max, Math.max(Z.min, v));
+function setZoom(v) {
+  v = clampZ(v); if (Math.abs(v - Z.cur) < 1e-4) return; Z.cur = v;
+  if (Z.hw && Z.track) { // keep one request in flight and always send the latest value
+    Z.want = v / Z.k;
+    if (!Z.busy) {
+      Z.busy = true; const tr = Z.track;
+      const go = () => { const z = Z.want; Z.want = null; tr.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {}).finally(() => { if (Z.want != null && Z.track === tr) go(); else Z.busy = false; }); };
+      go();
+    }
+  }
+  drawZoom();
+}
+function zoomTo(v) {
+  cancelAnimationFrame(Z.anim); const a = Z.cur || 1, b = clampZ(v), t0 = performance.now();
+  const step = now => { const t = Math.min(1, (now - t0) / 280), e = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2; setZoom(a * (b / a) ** e); if (t < 1) Z.anim = requestAnimationFrame(step); };
+  Z.anim = requestAnimationFrame(step);
+}
+function drawZoom() {
+  let on = Z.presets[0];
+  for (const p of Z.presets) if (p <= Z.cur * 1.001 + 0.004) on = p;
+  for (const b of $('zoom').children) { const p = +b.dataset.z, act = p === on; b.setAttribute('aria-pressed', String(act)); b.textContent = act ? fmtZ(Z.cur) + '×' : fmtZ(p); }
+}
+async function switchCam(id) {
+  if (!live) return;
+  for (const t of stream.getTracks()) t.stop();
+  try { stream = await gum({ deviceId: { exact: id } }); }
+  catch (e) { status('切换镜头失败'); stream = await gum({ facingMode: { ideal: 'environment' } }); }
+  vid.srcObject = stream; try { await vid.play(); } catch (e) {}
+  const l = setupZoom(stream.getVideoTracks()[0]); status('实时取景' + (l ? ' · ' + l : '')); startTick();
+}
+/* Drag the zoom bar left/right for any value between presets; tap a preset to glide there. */
+{
+  const zb = $('zoom'); let g = null;
+  zb.addEventListener('pointerdown', e => { if (!live) return; g = { x: e.clientX, z: Z.cur, moved: false, b: e.target.closest('button') }; try { zb.setPointerCapture(e.pointerId); } catch (err) {} cancelAnimationFrame(Z.anim); });
+  zb.addEventListener('pointermove', e => {
+    if (!g) return; const dx = e.clientX - g.x;
+    if (Math.abs(dx) > 6) { g.moved = true; zb.classList.add('drag'); }
+    if (g.moved) setZoom(g.z * Math.exp(dx / 110));
+  });
+  const end = () => {
+    if (!g) return; const t = g; g = null; zb.classList.remove('drag');
+    if (t.moved || !t.b) return;
+    const p = +t.b.dataset.z;
+    if (Z.alt && p === Z.alt.disp && (p < Z.min - 0.01 || p > Z.max + 0.01)) switchCam(Z.alt.id);
+    else zoomTo(p);
+  };
+  zb.addEventListener('pointerup', end); zb.addEventListener('pointercancel', () => { g = null; zb.classList.remove('drag'); });
+}
 shutter.addEventListener('click', () => {
   if (live) capture();
   else if (canLive()) startLive();
