@@ -58,7 +58,8 @@ header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.02em;white-spa
 .bar.ind i{width:30%;animation:ind 1.1s infinite ease-in-out}
 @keyframes ind{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
 #afLock{position:absolute;left:12px;bottom:14px;z-index:2;color:var(--acc);border-color:rgba(255,91,58,.5)}
-#zoom{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px}
+#bNative{position:absolute;right:12px;bottom:14px;z-index:2}
+#zoom{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:6px}
 #zoom button{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.55);font-family:var(--num);font-size:15px}
 #zoom button[aria-pressed=true]{color:var(--acc)}
 #panel{background:var(--panel);border-top:1px solid var(--line);padding:0 0 calc(8px + env(safe-area-inset-bottom));display:grid}
@@ -161,6 +162,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     </div>
     <div id="busy" hidden><p id="busyT">处理中</p><div class="bar" id="busyBar"><i></i></div><small id="busyS"></small></div>
     <button id="afLock" class="chip" hidden>对焦已锁定 ✕</button>
+    <button id="bNative" class="chip" hidden>原相机画质拍</button>
     <div id="zoom" hidden></div>
   </main>
   <section id="panel">
@@ -587,7 +589,7 @@ function schedule(hq) {
   raf = requestAnimationFrame(() => { render(hq); if (!hq) hqTimer = setTimeout(() => render(true), 260); });
 }
 function sizeCanvas() {
-  const d = Math.min(window.devicePixelRatio || 1, 2);
+  const d = Math.min(window.devicePixelRatio || 1, 3); // iPhone screens are 3x
   const w = Math.round(stage.clientWidth * d), h = Math.round(stage.clientHeight * d);
   if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; schedule(true); }
 }
@@ -715,7 +717,7 @@ function grab(src, w, h, key) {
 async function depthOf(src, sw, sh, live, reset) {
   const sc = (live ? 252 : 518) / Math.max(sw, sh);
   const mw = Math.max(14, Math.round(sw * sc / 14) * 14), mh = Math.max(14, Math.round(sh * sc / 14) * 14);
-  const g = Math.min(live ? 320 : 1024, Math.max(sw, sh)) / Math.max(sw, sh);
+  const g = Math.min(live ? 384 : 1024, Math.max(sw, sh)) / Math.max(sw, sh);
   const gw2 = Math.max(2, Math.round(sw * g)), gh2 = Math.max(2, Math.round(sh * g));
   const m = grab(src, mw, mh, 'm'), gd = grab(src, gw2, gh2, 'g');
   return call({ type: 'run', m, mw, mh, g: gd, gw: gw2, gh: gh2, live, reset }, [m.buffer, gd.buffer]);
@@ -793,11 +795,11 @@ cv.addEventListener('pointerup', e => {
   if (hasDepth) df = depthAt(u, v, live ? 2 : 4);
   const ring = $('ring'), sr = stage.getBoundingClientRect(); ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
   ring.classList.remove('on'); void ring.offsetWidth; ring.classList.add('on'); clearTimeout(ring._t); ring._t = setTimeout(() => ring.classList.remove('on'), 900);
-  if (live) $('afLock').hidden = false;
+  if (live) { $('afLock').hidden = false; lensFocus(focusUV); }
   if (mode === 2) { mode = 0; $('bDepth').setAttribute('aria-pressed', 'false'); }
   schedule(true);
 });
-$('afLock').addEventListener('click', () => { focusUV = null; $('afLock').hidden = true; });
+$('afLock').addEventListener('click', () => { focusUV = null; $('afLock').hidden = true; if (live) lensFocus(null); });
 
 /* ---------- export ---------- */
 let outBlob = null, outUrl = null;
@@ -847,7 +849,7 @@ let liveDenied = false;
 function setShootUI() {
   shutter.classList.toggle('live', live);
   shutter.setAttribute('aria-label', live ? '拍照' : canLive() ? '打开相机' : '拍照');
-  $('bSave').hidden = live; $('bExit').hidden = !live;
+  $('bSave').hidden = live; $('bExit').hidden = !live; $('bNative').hidden = !live;
   $('afLock').hidden = !(live && focusUV);
 }
 function stopLive(restore) {
@@ -885,9 +887,10 @@ async function startLive() {
   $('bDepth').setAttribute('aria-pressed', 'false'); ctlOn(false); $('bSave').disabled = true;
   vid.srcObject = stream;
   try { await vid.play(); } catch (e) {}
-  setShootUI();
-  status('实时取景 · 点画面对焦 · 按快门拍下');
+  setShootUI(); lastTick = 0; frameEma = 0;
+  status('实时取景 ' + vid.videoWidth + '×' + vid.videoHeight + ' · 点画面对焦');
   const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+  lensFocus(null);
   if (cap.zoom && cap.zoom.max > cap.zoom.min) {
     const zs = [1, 2, 3, 5].filter(z => z >= cap.zoom.min && z <= cap.zoom.max);
     if (zs.length > 1) { $('zoom').innerHTML = zs.map(z => `<button data-z="${z}" aria-pressed="${z === 1}">${z}×</button>`).join(''); $('zoom').hidden = false; }
@@ -901,11 +904,32 @@ async function startLive() {
   };
   tick();
 }
+/* Live image size: as many pixels as the screen shows (up to 1920 on the long side),
+   so the viewfinder is not upscaled. If the phone cannot keep up, it steps down. */
+let liveCap = 1920, frameEma = 0, lastTick = 0, slowSince = 0;
+function liveSize(w, h) {
+  const show = Math.max(w, h) * Math.min(cv.width / w, cv.height / h) || 960;
+  const long = Math.min(liveCap, Math.max(960, Math.round(show)), Math.max(w, h));
+  const s = long / Math.max(w, h); return [Math.round(w * s), Math.round(h * s)];
+}
+function pace(now) {
+  if (lastTick) frameEma = frameEma ? frameEma * 0.92 + (now - lastTick) * 0.08 : now - lastTick;
+  lastTick = now;
+  if (frameEma > 50 && liveCap > 960) { // under ~20 fps
+    if (!slowSince) slowSince = now;
+    else if (now - slowSince > 1500) { liveCap = Math.max(960, Math.round(liveCap * 0.8)); slowSince = 0; frameEma = 0; }
+  } else slowSince = 0;
+}
 function liveFrame() {
   const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
-  const s = Math.min(1, 960 / Math.max(w, h)), lw = Math.round(w * s), lh = Math.round(h * s);
+  pace(performance.now());
+  const [lw, lh] = liveSize(w, h);
   if (!liveCv) { liveCv = document.createElement('canvas'); liveCv.x = liveCv.getContext('2d'); }
-  if (liveCv.width !== lw || liveCv.height !== lh) { liveCv.width = lw; liveCv.height = lh; liveDepthN = 0; hasDepth = false; }
+  if (liveCv.width !== lw || liveCv.height !== lh) {
+    if (Math.abs(lw / lh - liveCv.width / liveCv.height) > 0.02) { liveDepthN = 0; hasDepth = false; } // new aspect: old depth no longer fits
+    liveCv.width = lw; liveCv.height = lh;
+  }
+  liveCv.x.imageSmoothingEnabled = true; liveCv.x.imageSmoothingQuality = 'high';
   liveCv.x.drawImage(vid, 0, 0, lw, lh);
   // Reuse one texture for the video so frames do not allocate.
   if (texSrc !== liveTex || !liveTex || liveTex.w !== lw || liveTex.h !== lh) {
@@ -947,6 +971,18 @@ function capture() {
   flash(); stopLive(false);
   ingest(c, { prelim, focusUV: fu, df: d0 });
 }
+/* Move the real lens focus too, where the browser allows it (otherwise the camera keeps
+   its own continuous autofocus and only the simulated focus moves). */
+function lensFocus(uv) {
+  const tr = stream && stream.getVideoTracks()[0]; if (!tr || !tr.getCapabilities) return;
+  const cap = tr.getCapabilities(), sup = (navigator.mediaDevices.getSupportedConstraints && navigator.mediaDevices.getSupportedConstraints()) || {};
+  const modes = cap.focusMode || [], adv = {};
+  if (uv && (cap.pointsOfInterest || sup.pointsOfInterest)) adv.pointsOfInterest = [{ x: uv[0], y: uv[1] }];
+  if (uv && adv.pointsOfInterest && modes.includes('single-shot')) adv.focusMode = 'single-shot';
+  else if (modes.includes('continuous')) adv.focusMode = 'continuous';
+  if (Object.keys(adv).length) tr.applyConstraints({ advanced: [adv] }).catch(() => {});
+}
+$('bNative').addEventListener('click', () => { stopLive(true); $('fCam').click(); });
 $('zoom').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || !stream) return;
   try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: +b.dataset.z }] }); for (const x of $('zoom').children) x.setAttribute('aria-pressed', String(x === b)); } catch (err) {}
