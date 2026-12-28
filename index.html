@@ -91,7 +91,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .st[aria-pressed=true]{color:var(--ink)}
 .st span{white-space:nowrap}
 .st.add i{border:1.5px dashed #444;background:#1a1a1d}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);margin-top:6px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);margin-top:6px}
 .tabs button{border:0;background:none;padding:7px 2px 6px;display:grid;justify-items:center;gap:0;position:relative;color:var(--mute)}
 .tabs small{font-size:11px;line-height:1.3}
 .tabs b{font-family:var(--num);font-weight:600;font-size:16px;line-height:1.25;color:#dcd7cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -185,6 +185,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         <label class="str">强度<input type="range" id="str" min="0" max="1" step="0.05" value="1" aria-label="风格强度"><output id="strv">100%</output></label>
         <input type="file" id="fLut" accept=".cube" hidden>
       </div>
+      <div class="pane" id="p-sharp" role="tabpanel" hidden>
+        <label class="sl"><span>锐化 <output id="sharpv"></output></span><input type="range" id="sharp" min="0" max="1" step="0.05" value="0"></label>
+        <p class="hint">让对焦处的细节更清楚，背景虚化不受影响</p>
+      </div>
       <div class="pane" id="p-vig" role="tabpanel" hidden>
         <label class="sl"><span>暗角 <output id="vigv"></output></span><input type="range" id="vig" min="0" max="1" step="0.05" value="0"></label>
         <p class="hint">让四周微微变暗，把视线引向主体</p>
@@ -194,6 +198,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
       <button role="tab" data-p="ap"><small>光圈</small><b id="fval"><i>f</i>/2.0</b></button>
       <button role="tab" data-p="bokeh"><small>光斑</small><b id="tBokeh">圆形</b></button>
       <button role="tab" data-p="style"><small>风格</small><b id="tStyle">原色</b></button>
+      <button role="tab" data-p="sharp"><small>锐化</small><b id="tSharp">关</b></button>
       <button role="tab" data-p="vig"><small>暗角</small><b id="tVig">关</b></button>
     </div>
     <div class="shoot">
@@ -220,9 +225,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 {
 const $ = id => document.getElementById(id);
 const STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16];
-const S = { ap: 2, shape: 0, boost: 0.5, vig: 0, style: 'std', str: 1, tab: 'ap' };
+const S = { ap: 2, shape: 0, boost: 0.5, vig: 0, sharp: 0, style: 'std', str: 1, tab: 'ap' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('dofcam') || '{}')); } catch (e) {}
-if (!['ap','bokeh','style','vig'].includes(S.tab)) S.tab = 'ap';
+if (!['ap','bokeh','style','sharp','vig'].includes(S.tab)) S.tab = 'ap';
 const persist = () => { try { localStorage.setItem('dofcam', JSON.stringify(S)); } catch (e) {} };
 
 const cv = $('gl'), stage = $('stage');
@@ -291,7 +296,21 @@ void main(){
    saturation, split toning, mono mix, fade, optional 3D LUT), vignette, grain. */
 const FS_COMP = HEAD + `precision highp sampler3D;
 uniform sampler2D uSrc, uBlur, uDepth; uniform sampler3D uLut;
-uniform float uDf, uK, uMaxR, uMode, uVig, uNoBlur; uniform vec2 uAsp, uImg;
+uniform float uDf, uK, uMaxR, uMode, uVig, uNoBlur, uSharp, uSpo; uniform vec2 uAsp, uImg;
+/* Unsharp mask on the in-focus photo only (the bokeh is mixed in afterwards, so the
+   background stays smooth). The radius follows the output scale, so the preview
+   looks like the saved photo. Luminance only, with a small noise threshold. */
+vec3 sharpen(){
+ vec3 g=texture(uSrc,vUv).rgb;
+ vec2 r=max(1.,uSpo*.85)/uImg; float l=max(0.,log2(uSpo)-.5);
+ vec3 b=(textureLod(uSrc,vUv+vec2(r.x,0.),l).rgb+textureLod(uSrc,vUv-vec2(r.x,0.),l).rgb
+        +textureLod(uSrc,vUv+vec2(0.,r.y),l).rgb+textureLod(uSrc,vUv-vec2(0.,r.y),l).rgb)*.15
+       +(textureLod(uSrc,vUv+r*.7,l).rgb+textureLod(uSrc,vUv-r*.7,l).rgb
+        +textureLod(uSrc,vUv+r*vec2(.7,-.7),l).rgb+textureLod(uSrc,vUv+r*vec2(-.7,.7),l).rgb)*.1;
+ float d=dot(g-b,vec3(.2126,.7152,.0722));
+ d=sign(d)*max(abs(d)-.006,0.);
+ return clamp(g+uSharp*clamp(d,-.22,.22),0.,1.);
+}
 uniform float uExp, uCon, uSat, uVib, uTemp, uTint, uFade, uMono, uGrain, uStr, uLutAmt, uLutN;
 uniform vec3 uSh, uHi, uMix;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -320,6 +339,7 @@ void main(){
  if(uMode>1.5){ o=vec4(turbo(d),1.); return; }
  vec3 s=lin(texture(uSrc,vUv).rgb), c=s;
  if(uMode>.5){ o=vec4(pow(clamp(softclip(c),0.,1.),vec3(1./2.2)),1.); return; }
+ if(uSharp>0.){ s=lin(sharpen()); c=s; }
  if(uNoBlur<.5){
   vec4 b=texture(uBlur,vUv);
   float cs=max(abs((d-uDf)*uK), b.a*max(uMaxR,1.));
@@ -439,12 +459,13 @@ function blurPass(hq, out, skip) {
   }
   return info;
 }
-function comp(info, st, m) {
+function comp(info, st, m, spo) {
   gl.useProgram(PC.p);
   gl.uniform1f(PC.u('uEnc'), HF ? 0 : 1);
   gl.uniform1f(PC.u('uDf'), df); gl.uniform1f(PC.u('uK'), info.K); gl.uniform1f(PC.u('uMaxR'), info.maxR);
   gl.uniform1f(PC.u('uMode'), m === 2 && !hasDepth ? 1 : m); gl.uniform1f(PC.u('uNoBlur'), info.blur ? 0 : 1);
   gl.uniform1f(PC.u('uVig'), S.vig);
+  gl.uniform1f(PC.u('uSharp'), S.sharp * 2.2); gl.uniform1f(PC.u('uSpo'), Math.max(1, spo || 1));
   const a = img.w / img.h; gl.uniform2f(PC.u('uAsp'), a >= 1 ? 1 : a, a >= 1 ? 1 / a : 1);
   gl.uniform2f(PC.u('uImg'), img.w, img.h);
   const p = styleParams(st);
@@ -461,14 +482,15 @@ function comp(info, st, m) {
 function render(hq, out) {
   if (!img || !texSrc || !PC) return;
   const info = blurPass(hq, out, mode !== 0);
-  if (out) { gl.bindFramebuffer(gl.FRAMEBUFFER, out.f); gl.viewport(0, 0, out.w, out.h); }
+  let spo = 1; // source pixels per output pixel
+  if (out) { gl.bindFramebuffer(gl.FRAMEBUFFER, out.f); gl.viewport(0, 0, out.w, out.h); spo = img.w / out.w; }
   else {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    const r = fit(); gl.viewport(r.x, cv.height - r.y - r.h, r.w, r.h);
+    const r = fit(); gl.viewport(r.x, cv.height - r.y - r.h, r.w, r.h); spo = img.w / r.w;
   }
   gl.useProgram(PC.p); gl.uniform1f(PC.u('uFlip'), out ? 0 : 1);
-  comp(info, curStyle(), mode);
+  comp(info, curStyle(), mode, spo);
   if (hq && !out && !live && thumbsFor !== imgSeq + ':' + (lut ? lut.name : '')) setTimeout(makeThumbs, 0);
 }
 
@@ -541,7 +563,7 @@ function makeThumbs() {
   const keepStr = S.str; S.str = 1;
   for (const st of allStyles()) {
     gl.useProgram(PC.p); gl.uniform1f(PC.u('uFlip'), 0);
-    comp(info, st, 0);
+    comp(info, st, 0, img.w / tw);
     gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, px);
     x.putImageData(new ImageData(px, tw, th), 0, 0);
     thumbs[st.id] = c.toDataURL('image/jpeg', 0.8);
@@ -582,6 +604,7 @@ function syncUI() {
   for (const b of $('styles').querySelectorAll('.st[data-id]')) b.setAttribute('aria-pressed', String(b.dataset.id === curStyle().id));
   const pct = v => Math.round(v * 100) + '%';
   $('boostv').textContent = pct(S.boost); $('vigv').textContent = S.vig ? pct(S.vig) : '关';
+  $('sharp').value = S.sharp; $('sharpv').textContent = $('tSharp').textContent = S.sharp ? pct(S.sharp) : '关';
   $('tBokeh').textContent = ({ 0: '圆形', 6: '六边形', 9: '九叶片' })[S.shape] || '圆形';
   $('tStyle').textContent = curStyle().name; $('tVig').textContent = S.vig ? pct(S.vig) : '关';
   const near = Math.round(S.ap);
@@ -602,6 +625,7 @@ $('ap').addEventListener('change', () => schedule(true));
 $('ticks').addEventListener('click', e => { const s = e.target.closest('span'); if (s) { S.ap = +s.dataset.i; changed(true); } });
 $('boost').addEventListener('input', e => { S.boost = +e.target.value; changed(false); });
 $('vig').addEventListener('input', e => { S.vig = +e.target.value; changed(false); });
+$('sharp').addEventListener('input', e => { S.sharp = +e.target.value; changed(true); });
 $('shape').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.shape = +b.dataset.v; changed(true); } });
 $('str').addEventListener('input', e => { S.str = +e.target.value; changed(true); });
 $('styles').addEventListener('click', e => {
