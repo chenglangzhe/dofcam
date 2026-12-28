@@ -23,82 +23,92 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow:hidden}
 button,label.btn{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,label:focus-within,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-#app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-width:900px;margin:0 auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-header{display:flex;align-items:center;gap:8px;padding:8px 16px;min-height:52px}
-header h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.02em}
-#status{flex:1;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip{background:#1d1d20;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px;user-select:none;-webkit-user-select:none;touch-action:none}
+#app{position:relative;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;max-width:900px;margin:0 auto;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+header{position:absolute;z-index:3;top:0;left:env(safe-area-inset-left);right:env(safe-area-inset-right);display:flex;align-items:center;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 12px 18px;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.35) 60%,transparent);pointer-events:none}
+header>*{pointer-events:auto}
+header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+#status{flex:1;font-size:12px;color:#c9c4bc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.chip{background:rgba(29,29,32,.78);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 11px;font-size:13px;min-height:34px;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .chip[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
 .chip:disabled{opacity:.35}
 #stage{position:relative;overflow:hidden;background:#000;touch-action:manipulation}
-#gl,#vid{position:absolute;inset:0;width:100%;height:100%;display:block}
-#vid{object-fit:contain;background:#000}
-#gl[hidden],#vid[hidden]{display:none}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#gl[hidden]{display:none}
+/* The camera video only feeds the canvas; it stays in the page so it keeps playing. */
+#vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#flash.on{animation:fl .35s ease-out}
+@keyframes fl{0%{opacity:.8}100%{opacity:0}}
 #ring{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border:1.5px solid var(--acc);border-radius:50%;pointer-events:none;opacity:0;transform:scale(1.4);transition:opacity .25s,transform .25s}
 #ring.on{opacity:1;transform:scale(1)}
 #ring::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--acc)}
-#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;gap:14px;background:radial-gradient(120% 80% at 50% 35%,#1e1a18 0%,#0b0b0c 70%)}
-#empty svg{width:min(52vw,240px);height:auto}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:calc(56px + env(safe-area-inset-top)) 24px 20px;gap:14px;background:radial-gradient(120% 80% at 50% 35%,#1e1a18 0%,#0b0b0c 70%)}
+#empty svg{width:min(44vw,200px);height:auto}
 #empty h2{font-size:26px;line-height:1.15;margin:4px 0 0;font-weight:600}
-#empty p{margin:0;color:var(--mute);font-size:15px;max-width:30em}
-#empty ol{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px;color:#cfcac2;text-align:left}
-#empty li{display:flex;gap:10px;align-items:baseline}
-#empty li b{font-family:var(--num);color:var(--acc);font-size:16px}
-#busy{position:absolute;inset:auto 16px 16px;background:rgba(12,12,13,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
-#busy[hidden]{display:none}
+#empty p{margin:0;color:var(--mute);font-size:15px;max-width:26em}
+#empty small{color:#6f6b65;font-size:11px;max-width:30em;line-height:1.5}
+.ebtn{display:flex;gap:10px;margin-top:4px}
+.ebtn>*{min-height:46px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:#1d1d20;font-size:16px;display:grid;place-items:center}
+.ebtn .pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+#busy{position:absolute;z-index:2;inset:auto 12px 12px;background:rgba(12,12,13,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
 #busy p{margin:0;font-size:14px}
 #busy small{color:var(--mute);font-size:13px}
 .bar{height:4px;background:#2a2a2e;border-radius:2px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 .bar.ind i{width:30%;animation:ind 1.1s infinite ease-in-out}
 @keyframes ind{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+#afLock{position:absolute;left:12px;bottom:14px;z-index:2;color:var(--acc);border-color:rgba(255,91,58,.5)}
 #zoom{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px}
-#zoom button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);font-family:var(--num);font-size:15px}
+#zoom button{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.55);font-family:var(--num);font-size:15px}
 #zoom button[aria-pressed=true]{color:var(--acc)}
-#panel{background:var(--panel);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:grid;gap:10px}
-.ap{display:grid;gap:2px}
-.aphead{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--mute)}
-#fval{font-family:var(--num);font-size:30px;line-height:1;color:var(--ink);font-weight:600}
-#fval i{font-style:italic;font-weight:500;color:var(--acc);margin-right:1px}
-.ticks{display:flex;justify-content:space-between;padding:0 11px;font-family:var(--num);font-size:13px;color:var(--mute)}
-.ticks span{width:0;display:flex;justify-content:center;white-space:nowrap;cursor:pointer;padding:6px 0}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0}
+#panel{background:var(--panel);border-top:1px solid var(--line);padding:0 0 calc(8px + env(safe-area-inset-bottom));display:grid}
+#ctl{height:104px;padding:8px 16px 0;display:grid}
+.pane{display:grid;align-content:center;gap:6px;min-height:0}
+.hint{margin:0;font-size:12px;color:var(--mute)}
+.ticks{display:flex;justify-content:space-between;padding:0 11px;font-family:var(--num);font-size:14px;color:var(--mute)}
+.ticks span{width:0;display:flex;justify-content:center;white-space:nowrap;cursor:pointer;padding:8px 0}
+.ticks span.on{color:var(--ink)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:0}
 input[type=range]::-webkit-slider-runnable-track{height:2px;background:repeating-linear-gradient(90deg,#55524d 0 1px,transparent 1px calc(12.5% - .01px)),#3a3a3e;border-radius:1px}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-10px;border-radius:50%;background:var(--ink);border:4px solid var(--panel);box-shadow:0 0 0 1.5px var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-11px;border-radius:50%;background:var(--ink);border:4px solid var(--panel);box-shadow:0 0 0 1.5px var(--ink)}
 input[type=range]::-moz-range-track{height:2px;background:#3a3a3e}
 input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
-.opts{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px 14px;align-items:center}
+.row2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
 .seg{display:flex;background:#1d1d20;border:1px solid var(--line);border-radius:10px;padding:2px}
-.seg button{border:0;background:none;border-radius:8px;width:40px;height:36px;display:grid;place-items:center;padding:0}
-.seg button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
+.seg button{border:0;background:none;border-radius:8px;width:44px;height:38px;display:grid;place-items:center;padding:0}
+.seg button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6}
 .seg button[aria-pressed=true]{background:#34343a;color:var(--acc)}
-.sl{display:grid;font-size:12px;color:var(--mute);line-height:1}
-.sl input{height:26px}
-.styles{display:grid;gap:6px}
-.str{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
-.str output{font-family:var(--num);font-size:14px;color:var(--ink);min-width:3.2em;text-align:right}
-.str input{width:110px;height:26px}
-.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 -16px;padding:0 16px 2px}
+.sl{display:grid;font-size:12px;color:var(--mute);line-height:1.2}
+.sl output,.str output{font-family:var(--num);font-size:14px;color:var(--ink)}
+.str{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
+.str output{min-width:3em;text-align:right}
+.str input{flex:1;height:26px}
+.chips{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .chips::-webkit-scrollbar{display:none}
-.st{flex:none;width:64px;border:0;background:none;padding:0;display:grid;gap:4px;justify-items:center;font-size:12px;line-height:1.2;color:#bdb8b0;scroll-snap-align:start;cursor:pointer}
-.st i{display:grid;place-items:center;width:64px;height:46px;border-radius:9px;background-size:cover;background-position:center;border:2px solid transparent;font-style:normal;font-size:22px;color:var(--mute)}
+.st{flex:none;width:60px;border:0;background:none;padding:0;display:grid;gap:3px;justify-items:center;font-size:11px;line-height:1.2;color:#bdb8b0;scroll-snap-align:start;cursor:pointer}
+.st i{display:grid;place-items:center;width:60px;height:42px;border-radius:9px;background-size:cover;background-position:center;border:2px solid transparent;font-style:normal;font-size:22px;color:var(--mute)}
 .st[aria-pressed=true] i{border-color:var(--acc)}
 .st[aria-pressed=true]{color:var(--ink)}
 .st span{white-space:nowrap}
 .st.add i{border:1.5px dashed #444;background:#1a1a1d}
-.shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
-.side{justify-self:start;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;font-size:12px;color:#d9d4cc;min-width:56px;padding:4px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);margin-top:6px}
+.tabs button{border:0;background:none;padding:7px 2px 6px;display:grid;justify-items:center;gap:0;position:relative;color:var(--mute)}
+.tabs small{font-size:11px;line-height:1.3}
+.tabs b{font-family:var(--num);font-weight:600;font-size:16px;line-height:1.25;color:#dcd7cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tabs b i{font-style:italic;font-weight:500;color:var(--acc);margin-right:1px}
+.tabs button[aria-selected=true]{color:var(--ink)}
+.tabs button[aria-selected=true] b{color:var(--ink)}
+.tabs button[aria-selected=true]::after{content:"";position:absolute;top:-1px;left:28%;right:28%;height:2px;border-radius:1px;background:var(--acc)}
+.shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:6px 16px 0}
+.side{justify-self:start;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;font-size:12px;color:#d9d4cc;min-width:60px;padding:4px}
 .side svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6}
-#bSave{justify-self:end}
+#bSave,#bExit{justify-self:end}
 .side:disabled{opacity:.3}
 .shutter{width:72px;height:72px;border-radius:50%;border:4px solid var(--ink);display:grid;place-items:center;cursor:pointer;background:none;padding:0}
-.shutter span{width:56px;height:56px;border-radius:50%;background:var(--ink);transition:transform .12s}
-.shutter:active span{transform:scale(.9)}
-.shutter.live span{background:var(--acc)}
-.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
-.foot button{background:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:#d9d4cc;min-height:36px}
-.foot button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
-.foot button[hidden]{display:none}
+.shutter span{width:56px;height:56px;border-radius:50%;background:var(--ink);transition:transform .12s,background .2s}
+.shutter:active span{transform:scale(.88)}
+.shutter.live{border-color:var(--acc)}
+.shutter.live span{background:var(--ink)}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.92);display:grid;grid-template-rows:minmax(0,1fr) auto;z-index:5;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
 #sheet[hidden]{display:none}
 #sheet img{width:100%;height:100%;object-fit:contain;-webkit-touch-callout:default}
@@ -108,7 +118,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 #sheet button{min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:#1d1d20;font-size:15px}
 #sheet button.pri{background:var(--ink);color:#111;border-color:var(--ink)}
 #sheet button[hidden]{display:none}
-@media(min-width:760px){#app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}#panel{border-top:0;border-left:1px solid var(--line);align-content:end}}
+@media(min-width:760px){#app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr)}header{right:340px}#panel{border-top:0;border-left:1px solid var(--line);align-content:end}}
 @media(max-height:640px){#empty svg{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -123,8 +133,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   </header>
   <main id="stage">
     <canvas id="gl" hidden></canvas>
-    <video id="vid" playsinline muted hidden></video>
+    <video id="vid" playsinline muted autoplay></video>
     <div id="ring"></div>
+    <div id="flash"></div>
     <div id="empty">
       <svg viewBox="0 0 200 200" aria-hidden="true">
         <defs><radialGradient id="gl1" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#3a2c26"/><stop offset="1" stop-color="#0d0c0c"/></radialGradient></defs>
@@ -141,47 +152,57 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         <circle cx="104" cy="86" r="3" fill="#f2efe9" opacity=".35"/>
       </svg>
       <h2>点哪里，哪里清楚</h2>
-      <p>AI 在手机上判断照片的远近，再按真实镜头的光学规律虚化。人像、物体、风景都可以。</p>
-      <ol>
-        <li><b>1</b>按下方快门拍照，或点「相册」选一张</li>
-        <li><b>2</b>点画面里你想要清楚的地方</li>
-        <li><b>3</b>拖动光圈：f/1.4 虚化强，f/8 几乎全清楚</li>
-      </ol>
-      <small style="color:var(--mute);font-size:12px">深度模型 Depth Anything V2 Small（Apache-2.0）· 运行库 ONNX Runtime Web（MIT）</small>
+      <p>AI 在手机上判断远近，按真实镜头的光学规律虚化。取景时就能看到虚化效果。</p>
+      <div class="ebtn">
+        <button id="eCam" class="pri">打开相机</button>
+        <label class="btn" for="fPick">从相册选</label>
+      </div>
+      <small>照片只在本机处理，不会上传 · 深度模型 Depth Anything V2 Small（Apache-2.0）· ONNX Runtime Web（MIT）</small>
     </div>
     <div id="busy" hidden><p id="busyT">处理中</p><div class="bar" id="busyBar"><i></i></div><small id="busyS"></small></div>
+    <button id="afLock" class="chip" hidden>对焦已锁定 ✕</button>
     <div id="zoom" hidden></div>
   </main>
   <section id="panel">
-    <div class="ap">
-      <div class="aphead"><span>光圈</span><output id="fval"><i>f</i>/2.0</output></div>
-      <div class="ticks" id="ticks"></div>
-      <input type="range" id="ap" min="0" max="8" step="0.05" value="2" aria-label="光圈">
-    </div>
-    <div class="opts">
-      <div class="seg" id="shape" role="group" aria-label="光斑形状">
-        <button data-v="0" aria-label="圆形光斑" aria-pressed="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/></svg></button>
-        <button data-v="6" aria-label="六边形光斑" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l6 3.5v7L10 17l-6-3.5v-7z"/></svg></button>
-        <button data-v="9" aria-label="九叶片光斑" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l4.5 1.6 2.4 4.2-.8 4.7L12.4 16.6H7.6L3.9 13.5l-.8-4.7 2.4-4.2z"/></svg></button>
+    <div id="ctl">
+      <div class="pane" id="p-ap" role="tabpanel">
+        <div class="ticks" id="ticks"></div>
+        <input type="range" id="ap" min="0" max="8" step="0.05" value="2" aria-label="光圈">
       </div>
-      <label class="sl">光斑亮度<input type="range" id="boost" min="0" max="1" step="0.05" value="0.5"></label>
-      <label class="sl">暗角<input type="range" id="vig" min="0" max="1" step="0.05" value="0"></label>
+      <div class="pane" id="p-bokeh" role="tabpanel" hidden>
+        <div class="row2">
+          <div class="seg" id="shape" role="group" aria-label="光斑形状">
+            <button data-v="0" aria-label="圆形光斑" aria-pressed="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/></svg></button>
+            <button data-v="6" aria-label="六边形光斑" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l6 3.5v7L10 17l-6-3.5v-7z"/></svg></button>
+            <button data-v="9" aria-label="九叶片光斑" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l4.5 1.6 2.4 4.2-.8 4.7L12.4 16.6H7.6L3.9 13.5l-.8-4.7 2.4-4.2z"/></svg></button>
+          </div>
+          <label class="sl"><span>光斑亮度 <output id="boostv"></output></span><input type="range" id="boost" min="0" max="1" step="0.05" value="0.5"></label>
+        </div>
+        <p class="hint">夜景灯光多时调高，光斑更亮更圆</p>
+      </div>
+      <div class="pane" id="p-style" role="tabpanel" hidden>
+        <div class="chips" id="styles" role="group" aria-label="拍照风格"></div>
+        <label class="str">强度<input type="range" id="str" min="0" max="1" step="0.05" value="1" aria-label="风格强度"><output id="strv">100%</output></label>
+        <input type="file" id="fLut" accept=".cube" hidden>
+      </div>
+      <div class="pane" id="p-vig" role="tabpanel" hidden>
+        <label class="sl"><span>暗角 <output id="vigv"></output></span><input type="range" id="vig" min="0" max="1" step="0.05" value="0"></label>
+        <p class="hint">让四周微微变暗，把视线引向主体</p>
+      </div>
     </div>
-    <div class="styles">
-      <div class="aphead"><span>风格</span><label class="str">强度 <output id="strv">100%</output><input type="range" id="str" min="0" max="1" step="0.05" value="1" aria-label="风格强度"></label></div>
-      <div class="chips" id="styles" role="group" aria-label="拍照风格"></div>
-      <input type="file" id="fLut" accept=".cube" hidden>
+    <div class="tabs" id="tabs" role="tablist">
+      <button role="tab" data-p="ap"><small>光圈</small><b id="fval"><i>f</i>/2.0</b></button>
+      <button role="tab" data-p="bokeh"><small>光斑</small><b id="tBokeh">圆形</b></button>
+      <button role="tab" data-p="style"><small>风格</small><b id="tStyle">原色</b></button>
+      <button role="tab" data-p="vig"><small>暗角</small><b id="tVig">关</b></button>
     </div>
     <div class="shoot">
       <label class="side btn" for="fPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>相册</label>
       <input type="file" id="fPick" accept="image/*" hidden>
-      <label class="shutter" id="shutter" for="fCam" aria-label="拍照"><span></span></label>
+      <button class="shutter" id="shutter" aria-label="打开相机"><span></span></button>
       <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
       <button class="side" id="bSave" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>保存</button>
-    </div>
-    <div class="foot">
-      <button id="bLive" aria-pressed="false" hidden>实时取景</button>
-      <span>照片只在本机处理，不会上传</span>
+      <button class="side" id="bExit" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>关闭取景</button>
     </div>
   </section>
 </div>
@@ -199,8 +220,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 {
 const $ = id => document.getElementById(id);
 const STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16];
-const S = { ap: 2, shape: 0, boost: 0.5, vig: 0, style: 'std', str: 1 };
+const S = { ap: 2, shape: 0, boost: 0.5, vig: 0, style: 'std', str: 1, tab: 'ap' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('dofcam') || '{}')); } catch (e) {}
+if (!['ap','bokeh','style','vig'].includes(S.tab)) S.tab = 'ap';
 const persist = () => { try { localStorage.setItem('dofcam', JSON.stringify(S)); } catch (e) {} };
 
 const cv = $('gl'), stage = $('stage');
@@ -343,7 +365,7 @@ function target(key, w, h) {
 let img = null;            // {w,h,canvas}
 let texSrc = null, texDepth = null;
 let depthF = null, gw = 0, gh = 0; // refined disparity 0..1 (1 = near)
-let df = 0.5, mode = 0, hasDepth = false, imgSeq = 0;
+let df = 0.5, mode = 0, hasDepth = false, imgSeq = 0, live = false;
 const blurCache = { key: '', t: null };
 
 function uploadSrc(c) {
@@ -375,7 +397,8 @@ function bind(unit, t, prog, name) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bi
 /* Blur buffer for the current photo, focus and lens settings. Reused when only
    the colour style changes, so switching styles is instant. */
 function blurPass(hq, out, skip) {
-  const B = out ? 1600 : hq ? 1280 : 560, NS = out ? 1000 : hq ? 800 : 220;
+  // Live view renders every camera frame, so it uses a lighter blur budget.
+  const B = out ? 1600 : live && !hq ? 480 : hq ? 1280 : 560, NS = out ? 1000 : live && !hq ? 150 : hq ? 800 : 220;
   const sc = Math.min(1, B / Math.max(img.w, img.h));
   const bw = Math.max(2, Math.round(img.w * sc)), bh = Math.max(2, Math.round(img.h * sc));
   const K = 0.06 * Math.max(bw, bh) * (1.4 / fN());
@@ -446,7 +469,7 @@ function render(hq, out) {
   }
   gl.useProgram(PC.p); gl.uniform1f(PC.u('uFlip'), out ? 0 : 1);
   comp(info, curStyle(), mode);
-  if (hq && !out && thumbsFor !== imgSeq + ':' + (lut ? lut.name : '')) setTimeout(makeThumbs, 0);
+  if (hq && !out && !live && thumbsFor !== imgSeq + ':' + (lut ? lut.name : '')) setTimeout(makeThumbs, 0);
 }
 
 /* ---------- colour styles ---------- */
@@ -533,9 +556,11 @@ function drawChips() {
   el.innerHTML = allStyles().map(s => `<button class="st" data-id="${s.id}" aria-pressed="${s.id === S.style}"><i style="${thumbs[s.id] && thumbsFor ? `background-image:url(${thumbs[s.id]})` : `background:linear-gradient(135deg,${SW[s.id] || SW.lut})`}"></i><span></span></button>`).join('')
     + `<button class="st add" id="bLut"><i>+</i><span>导入 LUT</span></button>`;
   el.querySelectorAll('.st:not(.add) span').forEach((sp, i) => { sp.textContent = allStyles()[i].name; });
+  if (el.scrollLeft === 0 && S.tab === 'style') { const on = el.querySelector('[aria-pressed=true]'); if (on && on.offsetLeft > el.clientWidth - 70) el.scrollLeft = on.offsetLeft - el.clientWidth / 2 + 30; }
 }
 let raf = 0, hqTimer = 0;
 function schedule(hq) {
+  if (live) return; // the viewfinder loop redraws every frame
   cancelAnimationFrame(raf); clearTimeout(hqTimer);
   raf = requestAnimationFrame(() => { render(hq); if (!hq) hqTimer = setTimeout(() => render(true), 260); });
 }
@@ -555,7 +580,22 @@ function syncUI() {
   for (const b of $('shape').children) b.setAttribute('aria-pressed', String(+b.dataset.v === S.shape));
   $('str').value = S.str; $('strv').textContent = Math.round(S.str * 100) + '%';
   for (const b of $('styles').querySelectorAll('.st[data-id]')) b.setAttribute('aria-pressed', String(b.dataset.id === curStyle().id));
+  const pct = v => Math.round(v * 100) + '%';
+  $('boostv').textContent = pct(S.boost); $('vigv').textContent = S.vig ? pct(S.vig) : '关';
+  $('tBokeh').textContent = ({ 0: '圆形', 6: '六边形', 9: '九叶片' })[S.shape] || '圆形';
+  $('tStyle').textContent = curStyle().name; $('tVig').textContent = S.vig ? pct(S.vig) : '关';
+  const near = Math.round(S.ap);
+  for (const t of $('ticks').children) t.classList.toggle('on', +t.dataset.i === near && Math.abs(S.ap - near) < 0.08);
+  for (const b of $('tabs').children) {
+    const on = b.dataset.p === S.tab; b.setAttribute('aria-selected', String(on));
+    $('p-' + b.dataset.p).hidden = !on;
+  }
 }
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.tab = b.dataset.p; syncUI(); persist();
+  if (S.tab === 'style') { const on = $('styles').querySelector('[aria-pressed=true]'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+});
 function changed(hq) { syncUI(); persist(); schedule(hq); }
 $('ap').addEventListener('input', e => { S.ap = +e.target.value; changed(false); });
 $('ap').addEventListener('change', () => schedule(true));
@@ -595,10 +635,11 @@ function busy(t, p, sub) {
 }
 const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
-/* ---------- model ---------- */
+/* ---------- model (runs in depth-worker.js) ---------- */
 const base = document.baseURI;
 const FILES = [{ url: new URL('ort/ort-wasm-simd-threaded.wasm', base).href, size: 11210254 }, { url: new URL('model/depth.onnx', base).href, size: 27258801 }];
-let session = null, ort = null, loading = null;
+let worker = null, loading = null, ready = false, reqId = 0;
+const pending = new Map();
 /* Files are cached for offline use by the service worker (sw.js). */
 async function getBuf(f, onp) {
   const r = await fetch(f.url); if (!r.ok) throw new Error('下载失败 ' + r.status);
@@ -610,132 +651,64 @@ async function getBuf(f, onp) {
   const buf = n === f.size ? out : new Uint8Array(n); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
   return buf;
 }
+function call(msg, transfer) {
+  return new Promise((res, rej) => { const id = ++reqId; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }, transfer || []); });
+}
 function ensureModel() {
-  if (session) return Promise.resolve(session);
+  if (ready) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
     const total = FILES[0].size + FILES[1].size, got = [0, 0];
     const prog = () => { const t = got[0] + got[1]; busy('第一次使用：载入景深模型', t / total, (t / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(0) + ' MB，之后会快很多'); };
     prog();
-    ort = await import(new URL('ort/ort.bundle.min.js', base).href);
     const [wasm, model] = await Promise.all(FILES.map((f, i) => getBuf(f, n => { got[i] = n; prog(); })));
-    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
-    ort.env.wasm.wasmPaths = { mjs: new URL('ort/ort-wasm-glue.js', base).href, wasm: FILES[0].url };
     busy('正在初始化模型…', null);
-    session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    return session;
+    worker = new Worker(new URL('depth-worker.js', base), { type: 'module' });
+    worker.onmessage = e => {
+      const m = e.data, p = pending.get(m.id); if (!p) return; pending.delete(m.id);
+      m.type === 'err' ? p.rej(new Error(m.msg)) : p.res(m);
+    };
+    worker.onerror = e => { for (const p of pending.values()) p.rej(new Error(e.message || '模型线程出错')); pending.clear(); };
+    await call({ type: 'init', wasm: wasm.buffer, wasmUrl: FILES[0].url, model: model.buffer }, [wasm.buffer, model.buffer]);
+    ready = true;
   })();
-  loading.catch(() => { loading = null; });
+  loading.catch(() => { loading = null; if (worker) worker.terminate(); worker = null; });
   return loading;
 }
 
 /* ---------- depth estimation ---------- */
-async function estimate(c) {
-  const sc = 518 / Math.max(c.width, c.height);
-  const mw = Math.max(14, Math.round(c.width * sc / 14) * 14), mh = Math.max(14, Math.round(c.height * sc / 14) * 14);
-  const t = document.createElement('canvas'); t.width = mw; t.height = mh;
-  const x = t.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, mw, mh);
-  const px = x.getImageData(0, 0, mw, mh).data, N = mw * mh, f = new Float32Array(3 * N);
-  const M = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
-  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) f[k * N + i] = (px[i * 4 + k] / 255 - M[k]) / SD[k];
-  const res = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', f, [1, 3, mh, mw]) });
-  const o = res[session.outputNames[0]], dims = o.dims;
-  return { d: o.data, w: dims[dims.length - 1], h: dims[dims.length - 2] };
+const scratch = {};
+function grab(src, w, h, key) {
+  let c = scratch[key];
+  if (!c) { c = scratch[key] = document.createElement('canvas'); c.x = c.getContext('2d', { willReadFrequently: true }); }
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  c.x.imageSmoothingEnabled = true; c.x.imageSmoothingQuality = 'high';
+  c.x.drawImage(src, 0, 0, w, h);
+  return c.x.getImageData(0, 0, w, h).data;
 }
-function boxMean(src, w, h, r) {
-  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const row = y * w; let s = 0; const e0 = Math.min(r, w - 1);
-    for (let x = 0; x <= e0; x++) s += src[row + x];
-    for (let x = 0; x < w; x++) {
-      const a = x - r - 1, b = x + r;
-      if (x > 0) { if (b < w) s += src[row + b]; if (a >= 0) s -= src[row + a]; }
-      tmp[row + x] = s / (Math.min(w - 1, b) - Math.max(0, x - r) + 1);
-    }
-  }
-  for (let x = 0; x < w; x++) {
-    let s = 0; const e0 = Math.min(r, h - 1);
-    for (let y = 0; y <= e0; y++) s += tmp[y * w + x];
-    for (let y = 0; y < h; y++) {
-      const a = y - r - 1, b = y + r;
-      if (y > 0) { if (b < h) s += tmp[b * w + x]; if (a >= 0) s -= tmp[a * w + x]; }
-      out[y * w + x] = s / (Math.min(h - 1, b) - Math.max(0, y - r) + 1);
-    }
-  }
-  return out;
+/* Still photos: 518 px model input, 1024 px edge refinement.
+   Live viewfinder: 252 px input and 320 px refinement, a few updates per second. */
+async function depthOf(src, sw, sh, live, reset) {
+  const sc = (live ? 252 : 518) / Math.max(sw, sh);
+  const mw = Math.max(14, Math.round(sw * sc / 14) * 14), mh = Math.max(14, Math.round(sh * sc / 14) * 14);
+  const g = Math.min(live ? 320 : 1024, Math.max(sw, sh)) / Math.max(sw, sh);
+  const gw2 = Math.max(2, Math.round(sw * g)), gh2 = Math.max(2, Math.round(sh * g));
+  const m = grab(src, mw, mh, 'm'), gd = grab(src, gw2, gh2, 'g');
+  return call({ type: 'run', m, mw, mh, g: gd, gw: gw2, gh: gh2, live, reset }, [m.buffer, gd.buffer]);
 }
-function guided(I, p, w, h, r, eps) {
-  const n = w * h, Ip = new Float32Array(n), II = new Float32Array(n);
-  for (let i = 0; i < n; i++) { Ip[i] = I[i] * p[i]; II[i] = I[i] * I[i]; }
-  const mI = boxMean(I, w, h, r), mp = boxMean(p, w, h, r), mIp = boxMean(Ip, w, h, r), mII = boxMean(II, w, h, r);
-  const A = new Float32Array(n), Bv = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const v = mII[i] - mI[i] * mI[i], cv2 = mIp[i] - mI[i] * mp[i]; A[i] = cv2 / (v + eps); Bv[i] = mp[i] - A[i] * mI[i]; }
-  const mA = boxMean(A, w, h, r), mB = boxMean(Bv, w, h, r), q = new Float32Array(n);
-  for (let i = 0; i < n; i++) q[i] = mA[i] * I[i] + mB[i];
-  return q;
-}
-/* Colour guided filter (He et al.): snaps depth edges to colour edges, so hair,
-   leaves and outlines separate better than with a grey guide. */
-function guidedColor(R, G, Bc, p, w, h, r, eps) {
-  const n = w * h, bm = a => boxMean(a, w, h, r);
-  const mul = (x, y) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = x[i] * y[i]; return o; };
-  const mR = bm(R), mG = bm(G), mB = bm(Bc), mp = bm(p);
-  const mRp = bm(mul(R, p)), mGp = bm(mul(G, p)), mBp = bm(mul(Bc, p));
-  const vRR = bm(mul(R, R)), vRG = bm(mul(R, G)), vRB = bm(mul(R, Bc)), vGG = bm(mul(G, G)), vGB = bm(mul(G, Bc)), vBB = bm(mul(Bc, Bc));
-  const aR = new Float32Array(n), aG = new Float32Array(n), aB = new Float32Array(n), b = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const r0 = mR[i], g0 = mG[i], b0 = mB[i], p0 = mp[i];
-    const cR = mRp[i] - r0 * p0, cG = mGp[i] - g0 * p0, cB = mBp[i] - b0 * p0;
-    const rr = vRR[i] - r0 * r0 + eps, rg = vRG[i] - r0 * g0, rb = vRB[i] - r0 * b0;
-    const gg = vGG[i] - g0 * g0 + eps, gb = vGB[i] - g0 * b0, bb = vBB[i] - b0 * b0 + eps;
-    const i00 = gg * bb - gb * gb, i01 = gb * rb - rg * bb, i02 = rg * gb - gg * rb;
-    const i11 = rr * bb - rb * rb, i12 = rb * rg - rr * gb, i22 = rr * gg - rg * rg;
-    const det = rr * i00 + rg * i01 + rb * i02 || 1e-12;
-    const x = (i00 * cR + i01 * cG + i02 * cB) / det, y = (i01 * cR + i11 * cG + i12 * cB) / det, z = (i02 * cR + i12 * cG + i22 * cB) / det;
-    aR[i] = x; aG[i] = y; aB[i] = z; b[i] = p0 - x * r0 - y * g0 - z * b0;
-  }
-  const qR = bm(aR), qG = bm(aG), qB = bm(aB), qb = bm(b), q = new Float32Array(n);
-  for (let i = 0; i < n; i++) q[i] = qR[i] * R[i] + qG[i] * G[i] + qB[i] * Bc[i] + qb[i];
-  return q;
-}
-function refine(raw, c) {
-  // robust normalise model output (disparity: bigger = nearer)
-  const s = Array.from(raw.d.filter((_, i) => i % 7 === 0)).sort((a, b) => a - b);
-  const lo = s[Math.floor(s.length * 0.01)], hi = s[Math.floor(s.length * 0.995)], span = Math.max(1e-6, hi - lo);
-  const g = Math.min(1024, Math.max(c.width, c.height)) / Math.max(c.width, c.height);
-  gw = Math.max(2, Math.round(c.width * g)); gh = Math.max(2, Math.round(c.height * g));
-  const t = document.createElement('canvas'); t.width = gw; t.height = gh;
-  const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, gw, gh);
-  const px = x.getImageData(0, 0, gw, gh).data, n = gw * gh, P = new Float32Array(n);
-  const R = new Float32Array(n), G = new Float32Array(n), Bc = new Float32Array(n);
-  const { d, w, h } = raw;
-  for (let yy = 0; yy < gh; yy++) {
-    const fy = Math.min(h - 1, Math.max(0, (yy + 0.5) * h / gh - 0.5)), y0 = Math.floor(fy), y1 = Math.min(h - 1, y0 + 1), ty = fy - y0;
-    for (let xx = 0; xx < gw; xx++) {
-      const fx = Math.min(w - 1, Math.max(0, (xx + 0.5) * w / gw - 0.5)), x0 = Math.floor(fx), x1 = Math.min(w - 1, x0 + 1), tx = fx - x0;
-      const v = (d[y0 * w + x0] * (1 - tx) + d[y0 * w + x1] * tx) * (1 - ty) + (d[y1 * w + x0] * (1 - tx) + d[y1 * w + x1] * tx) * ty;
-      const i = yy * gw + xx; P[i] = Math.min(1, Math.max(0, (v - lo) / span));
-      R[i] = px[i * 4] / 255; G[i] = px[i * 4 + 1] / 255; Bc[i] = px[i * 4 + 2] / 255;
-    }
-  }
-  const big = Math.max(gw, gh);
-  let q = guidedColor(R, G, Bc, P, gw, gh, Math.max(2, Math.round(big / 150)), 2e-3);
-  q = guidedColor(R, G, Bc, q, gw, gh, Math.max(1, Math.round(big / 400)), 4e-4);
-  const u8 = new Uint8Array(n);
-  for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, q[i])); q[i] = v; u8[i] = Math.round(v * 255); }
-  depthF = q; return u8;
-}
+function setDepth(r) { uploadDepth(r.u8, r.w, r.h); gw = r.w; gh = r.h; depthF = r.u8; }
 function depthAt(u, v, rad) {
   const cx = Math.round(u * (gw - 1)), cy = Math.round(v * (gh - 1)), a = [];
   for (let y = cy - rad; y <= cy + rad; y++) for (let x = cx - rad; x <= cx + rad; x++)
     if (x >= 0 && y >= 0 && x < gw && y < gh) a.push(depthF[y * gw + x]);
-  a.sort((p, q) => p - q); return a.length ? a[a.length >> 1] : 0.5;
+  a.sort((p, q) => p - q); return a.length ? a[a.length >> 1] / 255 : 0.5;
 }
 function autoFocus() {
-  const a = [];
-  for (let y = Math.floor(gh * 0.15); y < gh * 0.85; y += 3) for (let x = Math.floor(gw * 0.2); x < gw * 0.8; x += 3) a.push(depthF[y * gw + x]);
-  a.sort((p, q) => p - q); return a[Math.floor(a.length * 0.85)] ?? 0.5;
+  const a = [], st = Math.max(1, Math.round(gw / 300));
+  for (let y = Math.floor(gh * 0.15); y < gh * 0.85; y += st) for (let x = Math.floor(gw * 0.2); x < gw * 0.8; x += st) a.push(depthF[y * gw + x]);
+  a.sort((p, q) => p - q); return (a[Math.floor(a.length * 0.85)] ?? 128) / 255;
 }
+const ctlOn = on => { for (const b of ['bDepth', 'bOrig']) $(b).disabled = !on; };
 
 /* ---------- loading photos ---------- */
 async function decode(file) {
@@ -743,8 +716,9 @@ async function decode(file) {
   const url = URL.createObjectURL(file);
   try { const im = new Image(); im.src = url; await im.decode(); return im; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
-let job = 0;
-async function ingest(src) {
+let job = 0, photo = null; // photo: the last fully processed still, restored if live view is cancelled
+let focusUV = null;         // where the user tapped (null = automatic focus)
+async function ingest(src, opt = {}) {
   if (!gl || !PC) return;
   const my = ++job;
   try {
@@ -753,44 +727,53 @@ async function ingest(src) {
     const sw = bmp.width || bmp.naturalWidth, sh = bmp.height || bmp.naturalHeight;
     if (!sw || !sh) throw new Error('无法读取这张照片');
     const s = Math.min(1, MAXS / Math.max(sw, sh)), w = Math.round(sw * s), h = Math.round(sh * s);
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
-    if (bmp.close) bmp.close();
+    let c = bmp;
+    if (!(bmp instanceof HTMLCanvasElement) || s < 1) {
+      c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
+      if (bmp.close) bmp.close();
+    }
     img = { w, h, canvas: c }; hasDepth = false; mode = 0; $('bDepth').setAttribute('aria-pressed', 'false');
+    focusUV = opt.focusUV || null;
     $('empty').hidden = true; cv.hidden = false; sizeCanvas();
-    uploadSrc(c); render(true);
-    for (const b of ['bDepth', 'bOrig', 'bSave']) $(b).disabled = true;
+    uploadSrc(c); ctlOn(false); $('bSave').disabled = true;
+    // Shot from the live viewfinder: show its blur at once while the full-quality depth is computed.
+    if (opt.prelim) { setDepth(opt.prelim); df = opt.df; hasDepth = true; }
+    render(true);
     await ensureModel(); if (my !== job) return;
-    busy('正在分析远近…', null, '大约需要几秒'); await frame();
+    busy(opt.prelim ? '正在生成高清景深…' : '正在分析远近…', null, '大约需要几秒，可以先调光圈和风格'); await frame();
     const t0 = performance.now();
-    const raw = await estimate(c); if (my !== job) return;
-    busy('正在细化边缘…', null); await frame();
-    const u8 = refine(raw, c); uploadDepth(u8, gw, gh);
-    df = autoFocus(); hasDepth = true;
-    for (const b of ['bDepth', 'bOrig', 'bSave']) $(b).disabled = false;
+    const r = await depthOf(c, w, h, false); if (my !== job) return;
+    setDepth(r);
+    df = focusUV ? depthAt(focusUV[0], focusUV[1], 4) : autoFocus(); hasDepth = true;
+    photo = { canvas: c, w, h, u8: r.u8, gw: r.w, gh: r.h };
+    ctlOn(true); $('bSave').disabled = false;
     busy(null); render(true);
     status('点画面任意位置重新对焦 · 用时 ' + ((performance.now() - t0) / 1000).toFixed(1) + ' 秒');
   } catch (e) {
-    console.error(e); busy(null);
+    console.error(e); if (my === job) busy(null);
     status('出错了：' + (e && e.message ? e.message : e));
   }
 }
-for (const id of ['fCam', 'fPick']) $(id).addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { stopLive(); ingest(f); } });
+for (const id of ['fCam', 'fPick']) $(id).addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { stopLive(false); ingest(f); } });
 
 /* ---------- tap to focus ---------- */
 let down = null;
 cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
 cv.addEventListener('pointerup', e => {
-  if (!down || !img || !hasDepth) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 12) return;
+  if (!down || !img) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 12) return;
   const rc = cv.getBoundingClientRect(), d = cv.width / rc.width, f = fit();
   const u = ((e.clientX - rc.left) * d - f.x) / f.w, v = ((e.clientY - rc.top) * d - f.y) / f.h;
   if (u < 0 || v < 0 || u > 1 || v > 1) return;
-  df = depthAt(u, v, 4);
-  const ring = $('ring'); ring.style.left = (e.clientX - stage.getBoundingClientRect().left) + 'px'; ring.style.top = (e.clientY - stage.getBoundingClientRect().top) + 'px';
+  focusUV = [u, v];
+  if (hasDepth) df = depthAt(u, v, live ? 2 : 4);
+  const ring = $('ring'), sr = stage.getBoundingClientRect(); ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
   ring.classList.remove('on'); void ring.offsetWidth; ring.classList.add('on'); clearTimeout(ring._t); ring._t = setTimeout(() => ring.classList.remove('on'), 900);
+  if (live) $('afLock').hidden = false;
   if (mode === 2) { mode = 0; $('bDepth').setAttribute('aria-pressed', 'false'); }
   schedule(true);
 });
+$('afLock').addEventListener('click', () => { focusUV = null; $('afLock').hidden = true; });
 
 /* ---------- export ---------- */
 let outBlob = null, outUrl = null;
@@ -830,50 +813,129 @@ $('bFile').addEventListener('click', async () => {
   $('sheetT').textContent = '已下载：' + name;
 });
 
-/* ---------- live viewfinder ---------- */
-let stream = null;
+/* ---------- live viewfinder with real-time blur ----------
+   Every camera frame is drawn through the same lens pipeline as photos.
+   The depth map is refreshed in the background a few times per second. */
+let stream = null, liveCv = null, liveTex = null, depthBusy = false, liveDepthN = 0, liveSeq = 0;
 const vid = $('vid'), shutter = $('shutter');
-if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) $('bLive').hidden = false;
-function stopLive() {
+const canLive = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !liveDenied;
+let liveDenied = false;
+function setShootUI() {
+  shutter.classList.toggle('live', live);
+  shutter.setAttribute('aria-label', live ? '拍照' : canLive() ? '打开相机' : '拍照');
+  $('bSave').hidden = live; $('bExit').hidden = !live;
+  $('afLock').hidden = !(live && focusUV);
+}
+function stopLive(restore) {
   if (stream) for (const t of stream.getTracks()) t.stop();
-  stream = null; vid.hidden = true; vid.srcObject = null; $('zoom').hidden = true;
-  shutter.classList.remove('live'); $('bLive').setAttribute('aria-pressed', 'false');
-  if (!img) $('empty').hidden = false;
+  const was = live; stream = null; live = false; liveSeq++; vid.srcObject = null; $('zoom').hidden = true;
+  // The live texture is either still on screen (the next uploadSrc frees it) or unused.
+  if (liveTex) { if (texSrc !== liveTex) gl.deleteTexture(liveTex); liveTex = null; }
+  setShootUI();
+  if (!was) return;
+  if (restore) {
+    busy(null);
+    if (photo) {
+      img = { w: photo.w, h: photo.h, canvas: photo.canvas }; uploadSrc(photo.canvas);
+      setDepth({ u8: photo.u8, w: photo.gw, h: photo.gh }); df = photo.df ?? autoFocus(); hasDepth = true; focusUV = null;
+      ctlOn(true); $('bSave').disabled = false; thumbsFor = ''; schedule(true);
+      status('点画面任意位置重新对焦');
+    } else {
+      img = null; hasDepth = false; cv.hidden = true; $('empty').hidden = false; ctlOn(false);
+      status('拍一张或选一张照片开始');
+    }
+  }
 }
 async function startLive() {
+  if (live) return;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
   } catch (e) {
-    stream = null;
-    status(e && e.name === 'NotFoundError' ? '没有找到摄像头' : '这里不能实时取景，请直接按快门拍照（会打开系统相机）');
-    $('bLive').hidden = true; return;
+    stream = null; liveDenied = true; setShootUI();
+    status(e && e.name === 'NotFoundError' ? '没有找到摄像头，再按快门会打开系统相机' : '不能打开实时取景，再按快门会打开系统相机');
+    return;
   }
-  vid.srcObject = stream; vid.hidden = false; $('empty').hidden = true;
+  job++; // cancel any photo still being processed
+  if (photo) photo.df = df;
+  live = true; liveDepthN = 0; hasDepth = false; focusUV = null; mode = 0;
+  $('bDepth').setAttribute('aria-pressed', 'false'); ctlOn(false); $('bSave').disabled = true;
+  vid.srcObject = stream;
   try { await vid.play(); } catch (e) {}
-  shutter.classList.add('live'); $('bLive').setAttribute('aria-pressed', 'true');
-  status('实时取景中 · 按快门拍下');
+  setShootUI();
+  status('实时取景 · 点画面对焦 · 按快门拍下');
   const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
   if (cap.zoom && cap.zoom.max > cap.zoom.min) {
     const zs = [1, 2, 3, 5].filter(z => z >= cap.zoom.min && z <= cap.zoom.max);
-    if (zs.length > 1) {
-      $('zoom').innerHTML = zs.map(z => `<button data-z="${z}" aria-pressed="${z === 1}">${z}×</button>`).join(''); $('zoom').hidden = false;
-    }
+    if (zs.length > 1) { $('zoom').innerHTML = zs.map(z => `<button data-z="${z}" aria-pressed="${z === 1}">${z}×</button>`).join(''); $('zoom').hidden = false; }
   }
+  if (!ready) ensureModel().then(() => { if (live) busy(null); }, e => { if (live) { busy(null); status('模型载入失败：' + e.message); } });
+  const seq = liveSeq;
+  const tick = () => {
+    if (!live || seq !== liveSeq) return;
+    liveFrame();
+    if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(tick); else requestAnimationFrame(tick);
+  };
+  tick();
+}
+function liveFrame() {
+  const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
+  const s = Math.min(1, 960 / Math.max(w, h)), lw = Math.round(w * s), lh = Math.round(h * s);
+  if (!liveCv) { liveCv = document.createElement('canvas'); liveCv.x = liveCv.getContext('2d'); }
+  if (liveCv.width !== lw || liveCv.height !== lh) { liveCv.width = lw; liveCv.height = lh; liveDepthN = 0; hasDepth = false; }
+  liveCv.x.drawImage(vid, 0, 0, lw, lh);
+  // Reuse one texture for the video so frames do not allocate.
+  if (texSrc !== liveTex || !liveTex || liveTex.w !== lw || liveTex.h !== lh) {
+    if (texSrc && texSrc !== liveTex) gl.deleteTexture(texSrc);
+    if (liveTex && (liveTex.w !== lw || liveTex.h !== lh)) { gl.deleteTexture(liveTex); liveTex = null; }
+    if (!liveTex) { liveTex = gl.createTexture(); liveTex.w = lw; liveTex.h = lh; }
+    texSrc = liveTex;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, liveTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveCv);
+  gl.generateMipmap(gl.TEXTURE_2D); setTex(liveTex, gl.LINEAR_MIPMAP_LINEAR);
+  imgSeq++;
+  img = { w: lw, h: lh, canvas: liveCv };
+  if (cv.hidden) { cv.hidden = false; $('empty').hidden = true; sizeCanvas(); }
+  render(false);
+  if (ready && !depthBusy) pumpDepth();
+}
+async function pumpDepth() {
+  depthBusy = true; const seq = liveSeq;
+  try {
+    const r = await depthOf(liveCv, liveCv.width, liveCv.height, true, liveDepthN === 0);
+    if (!live || seq !== liveSeq || r.w / r.h - liveCv.width / liveCv.height > 0.02) return;
+    setDepth(r);
+    const target = focusUV ? depthAt(focusUV[0], focusUV[1], 2) : autoFocus();
+    df = liveDepthN === 0 ? target : df + (target - df) * 0.55;
+    liveDepthN++; hasDepth = true; ctlOn(true);
+    if (liveDepthN === 2) { thumbsFor = ''; makeThumbs(); }
+  } catch (e) { console.error(e); }
+  finally { depthBusy = false; }
+}
+function flash() { const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+function capture() {
+  const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
+  const s = Math.min(1, MAXS / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+  c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+  const prelim = hasDepth ? { u8: depthF.slice(), w: gw, h: gh } : null, fu = focusUV, d0 = df;
+  flash(); stopLive(false);
+  ingest(c, { prelim, focusUV: fu, df: d0 });
 }
 $('zoom').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || !stream) return;
   try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: +b.dataset.z }] }); for (const x of $('zoom').children) x.setAttribute('aria-pressed', String(x === b)); } catch (err) {}
 });
-$('bLive').addEventListener('click', () => { stream ? stopLive() : startLive(); });
-shutter.addEventListener('click', e => {
-  if (!stream) return;
-  e.preventDefault();
-  const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
-  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(vid, 0, 0, w, h);
-  stopLive(); ingest(c);
+shutter.addEventListener('click', () => {
+  if (live) capture();
+  else if (canLive()) startLive();
+  else $('fCam').click();
 });
-shutter.tabIndex = 0;
-shutter.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stream ? shutter.click() : $('fCam').click(); } });
+$('bExit').addEventListener('click', () => stopLive(true));
+$('eCam').addEventListener('click', () => { canLive() ? startLive() : $('fCam').click(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && live) stopLive(true); });
+setShootUI();
 
 /* ---------- boot ---------- */
 if (gl) { try { const t = localStorage.getItem('dofcam-lut'); if (t) setLut(t, localStorage.getItem('dofcam-lut-name') || 'LUT'); } catch (e) {} }

@@ -1,8 +1,8 @@
 // Offline cache for 景深相机.
 // App files: network first, so updates show up. Model + runtime: cached once, kept across app updates.
-const APP = 'dofcam-app-v2';
+const APP = 'dofcam-app-v3';
 const BIG = 'dofcam-models-v1';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'ort/ort.bundle.min.js', 'ort/ort-wasm-glue.js'];
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'ort/ort.bundle.min.js', 'ort/ort-wasm-glue.js', 'depth-worker.js'];
 const isBig = u => /\.(onnx|wasm)$/.test(u.pathname);
 
 self.addEventListener('install', e => {
