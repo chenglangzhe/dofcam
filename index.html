@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>景深相机</title>
+<meta name="description" content="在手机上运行的景深相机：AI 在本地判断远近，点哪里哪里清楚，像单反一样调光圈虚化。">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="景深相机">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0c;--panel:#141416;--line:#2a2a2e;--ink:#f2efe9;--mute:#9b978f;--acc:#ff5b3a;--num:"Barlow Semi Condensed",-apple-system,"PingFang SC",sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow:hidden}
+button,label.btn{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,label:focus-within,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-width:900px;margin:0 auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:8px 16px;min-height:52px}
+header h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.02em}
+#status{flex:1;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{background:#1d1d20;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px;user-select:none;-webkit-user-select:none;touch-action:none}
+.chip[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+.chip:disabled{opacity:.35}
+#stage{position:relative;overflow:hidden;background:#000;touch-action:manipulation}
+#gl,#vid{position:absolute;inset:0;width:100%;height:100%;display:block}
+#vid{object-fit:contain;background:#000}
+#gl[hidden],#vid[hidden]{display:none}
+#ring{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border:1.5px solid var(--acc);border-radius:50%;pointer-events:none;opacity:0;transform:scale(1.4);transition:opacity .25s,transform .25s}
+#ring.on{opacity:1;transform:scale(1)}
+#ring::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--acc)}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;gap:14px;background:radial-gradient(120% 80% at 50% 35%,#1e1a18 0%,#0b0b0c 70%)}
+#empty svg{width:min(52vw,240px);height:auto}
+#empty h2{font-size:26px;line-height:1.15;margin:4px 0 0;font-weight:600}
+#empty p{margin:0;color:var(--mute);font-size:15px;max-width:30em}
+#empty ol{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px;color:#cfcac2;text-align:left}
+#empty li{display:flex;gap:10px;align-items:baseline}
+#empty li b{font-family:var(--num);color:var(--acc);font-size:16px}
+#busy{position:absolute;inset:auto 16px 16px;background:rgba(12,12,13,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
+#busy[hidden]{display:none}
+#busy p{margin:0;font-size:14px}
+#busy small{color:var(--mute);font-size:13px}
+.bar{height:4px;background:#2a2a2e;border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.bar.ind i{width:30%;animation:ind 1.1s infinite ease-in-out}
+@keyframes ind{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+#zoom{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px}
+#zoom button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);font-family:var(--num);font-size:15px}
+#zoom button[aria-pressed=true]{color:var(--acc)}
+#panel{background:var(--panel);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:grid;gap:10px}
+.ap{display:grid;gap:2px}
+.aphead{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--mute)}
+#fval{font-family:var(--num);font-size:30px;line-height:1;color:var(--ink);font-weight:600}
+#fval i{font-style:italic;font-weight:500;color:var(--acc);margin-right:1px}
+.ticks{display:flex;justify-content:space-between;padding:0 11px;font-family:var(--num);font-size:13px;color:var(--mute)}
+.ticks span{width:0;display:flex;justify-content:center;white-space:nowrap;cursor:pointer;padding:6px 0}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:repeating-linear-gradient(90deg,#55524d 0 1px,transparent 1px calc(12.5% - .01px)),#3a3a3e;border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-10px;border-radius:50%;background:var(--ink);border:4px solid var(--panel);box-shadow:0 0 0 1.5px var(--ink)}
+input[type=range]::-moz-range-track{height:2px;background:#3a3a3e}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--panel)}
+.opts{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px 14px;align-items:center}
+.seg{display:flex;background:#1d1d20;border:1px solid var(--line);border-radius:10px;padding:2px}
+.seg button{border:0;background:none;border-radius:8px;width:40px;height:36px;display:grid;place-items:center;padding:0}
+.seg button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6}
+.seg button[aria-pressed=true]{background:#34343a;color:var(--acc)}
+.sl{display:grid;font-size:12px;color:var(--mute);line-height:1}
+.sl input{height:26px}
+.shoot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+.side{justify-self:start;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;font-size:12px;color:#d9d4cc;min-width:56px;padding:4px}
+.side svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6}
+#bSave{justify-self:end}
+.side:disabled{opacity:.3}
+.shutter{width:72px;height:72px;border-radius:50%;border:4px solid var(--ink);display:grid;place-items:center;cursor:pointer;background:none;padding:0}
+.shutter span{width:56px;height:56px;border-radius:50%;background:var(--ink);transition:transform .12s}
+.shutter:active span{transform:scale(.9)}
+.shutter.live span{background:var(--acc)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
+.foot button{background:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:#d9d4cc;min-height:36px}
+.foot button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.foot button[hidden]{display:none}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.92);display:grid;grid-template-rows:minmax(0,1fr) auto;z-index:5;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+#sheet[hidden]{display:none}
+#sheet img{width:100%;height:100%;object-fit:contain;-webkit-touch-callout:default}
+#sheet .act{display:grid;gap:10px;justify-items:center;padding-top:12px;text-align:center}
+#sheet p{margin:0;font-size:14px;color:#d9d4cc}
+#sheet .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#sheet button{min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:#1d1d20;font-size:15px}
+#sheet button.pri{background:var(--ink);color:#111;border-color:var(--ink)}
+#sheet button[hidden]{display:none}
+@media(min-width:760px){#app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}#panel{border-top:0;border-left:1px solid var(--line);align-content:end}}
+@media(max-height:640px){#empty svg{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>景深相机</h1>
+    <span id="status">拍一张或选一张照片开始</span>
+    <button id="bDepth" class="chip" aria-pressed="false" disabled>深度图</button>
+    <button id="bOrig" class="chip" disabled>按住看原图</button>
+  </header>
+  <main id="stage">
+    <canvas id="gl" hidden></canvas>
+    <video id="vid" playsinline muted hidden></video>
+    <div id="ring"></div>
+    <div id="empty">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <defs><radialGradient id="gl1" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#3a2c26"/><stop offset="1" stop-color="#0d0c0c"/></radialGradient></defs>
+        <circle cx="100" cy="100" r="96" fill="#161515" stroke="#2e2c2a" stroke-width="2"/>
+        <circle cx="100" cy="100" r="84" fill="none" stroke="#3b3835" stroke-width="1" stroke-dasharray="2 5"/>
+        <circle cx="100" cy="100" r="74" fill="url(#gl1)"/>
+        <g fill="#232120" stroke="#0b0b0b" stroke-width="1.5">
+          <path d="M100 26 L148 58 L128 82 Z"/><path d="M164 70 L162 128 L132 112 Z"/><path d="M152 148 L100 174 L104 140 Z"/>
+          <path d="M84 172 L38 140 L70 122 Z"/><path d="M30 122 L36 66 L66 90 Z"/><path d="M50 50 L100 26 L94 62 Z"/>
+        </g>
+        <circle cx="100" cy="100" r="30" fill="#0a0909"/>
+        <circle cx="90" cy="90" r="9" fill="#ff5b3a" opacity=".85"/>
+        <circle cx="112" cy="106" r="5" fill="#f2efe9" opacity=".5"/>
+        <circle cx="104" cy="86" r="3" fill="#f2efe9" opacity=".35"/>
+      </svg>
+      <h2>点哪里，哪里清楚</h2>
+      <p>AI 在手机上判断照片的远近，再按真实镜头的光学规律虚化。人像、物体、风景都可以。</p>
+      <ol>
+        <li><b>1</b>按下方快门拍照，或点「相册」选一张</li>
+        <li><b>2</b>点画面里你想要清楚的地方</li>
+        <li><b>3</b>拖动光圈：f/1.4 虚化强，f/8 几乎全清楚</li>
+      </ol>
+      <small style="color:var(--mute);font-size:12px">深度模型 Depth Anything V2 Small（Apache-2.0）· 运行库 ONNX Runtime Web（MIT）</small>
+    </div>
+    <div id="busy" hidden><p id="busyT">处理中</p><div class="bar" id="busyBar"><i></i></div><small id="busyS"></small></div>
+    <div id="zoom" hidden></div>
+  </main>
+  <section id="panel">
+    <div class="ap">
+      <div class="aphead"><span>光圈</span><output id="fval"><i>f</i>/2.0</output></div>
+      <div class="ticks" id="ticks"></div>
+      <input type="range" id="ap" min="0" max="8" step="0.05" value="2" aria-label="光圈">
+    </div>
+    <div class="opts">
+      <div class="seg" id="shape" role="group" aria-label="光斑形状">
+        <button data-v="0" aria-label="圆形光斑" aria-pressed="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/></svg></button>
+        <button data-v="6" aria-label="六边形光斑" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l6 3.5v7L10 17l-6-3.5v-7z"/></svg></button>
+        <button data-v="9" aria-label="九叶片光斑" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l4.5 1.6 2.4 4.2-.8 4.7L12.4 16.6H7.6L3.9 13.5l-.8-4.7 2.4-4.2z"/></svg></button>
+      </div>
+      <label class="sl">光斑亮度<input type="range" id="boost" min="0" max="1" step="0.05" value="0.5"></label>
+      <label class="sl">暗角<input type="range" id="vig" min="0" max="1" step="0.05" value="0"></label>
+    </div>
+    <div class="shoot">
+      <label class="side btn" for="fPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>相册</label>
+      <input type="file" id="fPick" accept="image/*" hidden>
+      <label class="shutter" id="shutter" for="fCam" aria-label="拍照"><span></span></label>
+      <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+      <button class="side" id="bSave" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>保存</button>
+    </div>
+    <div class="foot">
+      <button id="bLive" aria-pressed="false" hidden>实时取景</button>
+      <span>照片只在本机处理，不会上传</span>
+    </div>
+  </section>
+</div>
+<div id="sheet" hidden>
+  <img id="outImg" alt="虚化后的照片">
+  <div class="act">
+    <p id="sheetT">长按图片可以「存储到照片」</p>
+    <div class="row">
+      <button id="bFile" class="pri" hidden>存到相册 / 分享</button>
+      <button id="bClose">返回继续调</button>
+    </div>
+  </div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16];
+const S = { ap: 2, shape: 0, boost: 0.5, vig: 0 };
+try { Object.assign(S, JSON.parse(localStorage.getItem('dofcam') || '{}')); } catch (e) {}
+const persist = () => { try { localStorage.setItem('dofcam', JSON.stringify(S)); } catch (e) {} };
+
+const cv = $('gl'), stage = $('stage');
+const gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, alpha: false });
+const status = t => { $('status').textContent = t; };
+if (!gl) status('这个浏览器不支持 WebGL2，无法运行');
+const HF = gl && !!gl.getExtension('EXT_color_buffer_float');
+const MAXS = gl ? Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)) : 4096;
+
+/* ---------- shaders ---------- */
+const VS = `#version 300 es
+uniform float uFlip; out vec2 vUv;
+void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); vUv=p;
+ gl_Position=vec4(p.x*2.-1., uFlip>.5 ? 1.-p.y*2. : p.y*2.-1., 0., 1.); }`;
+const HEAD = `#version 300 es
+precision highp float; in vec2 vUv; out vec4 o;
+uniform float uEnc;
+vec3 lin(vec3 c){ return pow(max(c,0.), vec3(2.2)); }
+vec3 dec(vec4 t){ return uEnc>.5 ? t.rgb*t.rgb : t.rgb; }
+float lum(vec3 c){ return dot(c, vec3(.2126,.7152,.0722)); }
+`;
+/* Prep: linearise and restore the energy that JPEG clipping removed from small,
+   isolated highlights (street lights, glints, sky through leaves), so they bloom
+   into visible bokeh discs like on a real sensor. Large bright areas are left alone. */
+const FS_PREP = HEAD + `uniform sampler2D uSrc, uDepth;
+uniform vec2 uST; uniform float uFoot, uLodL, uAwB, uDf, uK, uMaxR, uBoost;
+void main(){
+ vec3 c=lin(texture(uSrc,vUv).rgb);
+ float pk=0.;
+ for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){
+  vec3 t=textureLod(uSrc, vUv+vec2(float(i),float(j))*uST*uFoot*.34, 0.).rgb; pk=max(pk,max(t.r,max(t.g,t.b))); }
+ float h=smoothstep(.9,.985,pk);
+ if(h>0. && uBoost>0.){
+  float coc=abs((texture(uDepth,vUv).r-uDf)*uK);
+  float frac=clamp(lum(lin(textureLod(uSrc,vUv,uLodL).rgb))/.85,0.,1.);
+  float hi=max(frac*uAwB,.25);
+  float gain=min(4000., .3*3.14159*uMaxR*uMaxR/hi);
+  c*=1.+uBoost*h*(1.-frac)*(1.-frac)*smoothstep(1.,3.,coc)*gain;
+ }
+ o=vec4(uEnc>.5 ? sqrt(c) : c, 1.); }`;
+const FS_BLUR = HEAD + `uniform sampler2D uPrep, uDepth;
+uniform vec2 uTexel; uniform float uDf, uK, uMaxR, uRS, uLod, uBlades, uBoost;
+float wgt(vec3 c){ return 1.; }
+void main(){
+ float cd=texture(uDepth,vUv).r; float cs=abs((cd-uDf)*uK);
+ vec3 c0=dec(textureLod(uPrep,vUv,uLod)); c0=min(c0, vec3(1.)+c0*step(cs,1.)); float tot=1.; vec3 acc=c0;
+ float fg=0., r=uRS, ang=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ float seg = uBlades>2.5 ? 6.2831853/uBlades : 0.;
+ for(int i=0;i<3000;i++){
+  if(r>=uMaxR) break;
+  float f=1.;
+  if(seg>0.){ float a=mod(ang+.3,seg)-seg*.5; f=cos(seg*.5)/cos(a); }
+  vec2 tc=vUv+vec2(cos(ang),sin(ang))*uTexel*(r*f);
+  float sd=texture(uDepth,tc).r; float ss=abs((sd-uDf)*uK);
+  if(sd<cd) ss=clamp(ss,0.,cs*2.);
+  float m=smoothstep(r-.5,r+.5,ss);
+  if(sd>cd) fg=max(fg,m*ss);
+  vec3 sc=dec(textureLod(uPrep,tc,uLod)); float ws=wgt(sc)*m;
+  acc+=ws*sc+(1.-m)*(acc/tot); tot+=ws+(1.-m);
+  r+=uRS/r; ang+=2.39996323;
+ }
+ vec3 c=acc/tot;
+ o=vec4(uEnc>.5 ? sqrt(c) : c, max(cs,fg)/max(uMaxR,1.));
+}`;
+const FS_COMP = HEAD + `uniform sampler2D uSrc, uBlur, uDepth;
+uniform float uDf, uK, uMaxR, uMode, uVig; uniform vec2 uAsp;
+vec3 turbo(float x){ x=clamp(x,0.,1.);
+ vec4 v4=vec4(1.,x,x*x,x*x*x); vec2 v2=v4.zw*v4.z;
+ return vec3(dot(v4,vec4(.13572138,4.6153926,-42.66032258,132.13108234))+dot(v2,vec2(-152.94239396,59.28637943)),
+  dot(v4,vec4(.09140261,2.19418839,4.84296658,-14.18503333))+dot(v2,vec2(4.27729857,2.82956604)),
+  dot(v4,vec4(.1066733,12.64194608,-60.58204836,110.36276771))+dot(v2,vec2(-89.90310912,27.34824973))); }
+void main(){
+ float d=texture(uDepth,vUv).r;
+ if(uMode>1.5){ o=vec4(turbo(d),1.); return; }
+ vec3 s=lin(texture(uSrc,vUv).rgb), c=s;
+ if(uMode<.5){
+  vec4 b=texture(uBlur,vUv);
+  float cs=max(abs((d-uDf)*uK), b.a*max(uMaxR,1.));
+  c=mix(s, dec(b), smoothstep(.35,1.4,cs));
+  vec2 q=(vUv-.5)*uAsp; c*=1.-uVig*.75*smoothstep(.05,.55,dot(q,q));
+ }
+ float mx=max(c.r,max(c.g,c.b));
+ if(mx>1.) c=mix(c/mx, vec3(1.), .35*smoothstep(1.,6.,mx));
+ o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.);
+}`;
+
+function compile(fs) {
+  const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const L = {}; return { p, u: n => (n in L ? L[n] : (L[n] = gl.getUniformLocation(p, n))) };
+}
+let PP, PB, PC;
+if (gl) { try { PP = compile(FS_PREP); PB = compile(FS_BLUR); PC = compile(FS_COMP); gl.bindVertexArray(gl.createVertexArray()); } catch (e) { status('着色器出错：' + e.message); console.error(e); } }
+
+function setTex(t, min, mag) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag || gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+const targets = {};
+function target(key, w, h) {
+  const k = key + w + 'x' + h; if (targets[k]) return targets[k];
+  for (const n in targets) if (n.startsWith(key)) { gl.deleteTexture(targets[n].t); gl.deleteFramebuffer(targets[n].f); delete targets[n]; }
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, HF ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, HF ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+  setTex(t, gl.LINEAR);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return (targets[k] = { t, f, w, h });
+}
+
+/* ---------- state ---------- */
+let img = null;            // {w,h,canvas}
+let texSrc = null, texDepth = null;
+let depthF = null, gw = 0, gh = 0; // refined disparity 0..1 (1 = near)
+let df = 0.5, mode = 0, hasDepth = false;
+
+function uploadSrc(c) {
+  if (texSrc) gl.deleteTexture(texSrc);
+  texSrc = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texSrc);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.generateMipmap(gl.TEXTURE_2D); setTex(texSrc, gl.LINEAR_MIPMAP_LINEAR);
+}
+function uploadDepth(u8, w, h) {
+  if (texDepth) gl.deleteTexture(texDepth);
+  texDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texDepth);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, u8);
+  setTex(texDepth, gl.LINEAR);
+}
+
+/* ---------- rendering ---------- */
+const fN = () => Math.SQRT2 ** S.ap;
+function fit() {
+  const W = cv.width, H = cv.height, s = Math.min(W / img.w, H / img.h);
+  const w = Math.round(img.w * s), h = Math.round(img.h * s);
+  return { x: (W - w) >> 1, y: (H - h) >> 1, w, h };
+}
+function bind(unit, t, prog, name) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(prog.u(name), unit); }
+
+function render(hq, out) {
+  if (!img || !texSrc || !PC) return;
+  const doBlur = mode === 0 && hasDepth;
+  const B = out ? 1600 : hq ? 1280 : 560, NS = out ? 1000 : hq ? 800 : 220;
+  const sc = Math.min(1, B / Math.max(img.w, img.h));
+  const bw = Math.max(2, Math.round(img.w * sc)), bh = Math.max(2, Math.round(img.h * sc));
+  const K = 0.06 * Math.max(bw, bh) * (1.4 / fN());
+  const maxR = Math.max(1, K * Math.max(df, 1 - df)) + 1;
+  let blur = null;
+  gl.disable(gl.BLEND);
+  if (doBlur) {
+    const P = target('p', bw, bh); blur = target('b', bw, bh);
+    const RS = Math.max(0.5, maxR * maxR / (2 * NS));
+    const lod = Math.max(0, Math.log2(Math.sqrt(2 * Math.PI * RS)) + 0.3);
+    const enc = HF ? 0 : 1;
+    const srcLong = Math.max(img.w, img.h), foot = srcLong / Math.max(bw, bh);
+    const lodL = Math.max(0, Math.log2(srcLong * 0.02)), awB = (2 ** lodL / foot) ** 2;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, P.f); gl.viewport(0, 0, bw, bh);
+    gl.useProgram(PP.p); gl.uniform1f(PP.u('uFlip'), 0); gl.uniform1f(PP.u('uEnc'), enc);
+    gl.uniform2f(PP.u('uST'), 1 / img.w, 1 / img.h); gl.uniform1f(PP.u('uFoot'), foot);
+    gl.uniform1f(PP.u('uLodL'), lodL); gl.uniform1f(PP.u('uAwB'), awB);
+    gl.uniform1f(PP.u('uDf'), df); gl.uniform1f(PP.u('uK'), K); gl.uniform1f(PP.u('uMaxR'), maxR);
+    gl.uniform1f(PP.u('uBoost'), HF ? S.boost : 0);
+    bind(0, texSrc, PP, 'uSrc'); bind(1, texDepth, PP, 'uDepth'); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, P.t); gl.generateMipmap(gl.TEXTURE_2D); setTex(P.t, gl.LINEAR_MIPMAP_LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, blur.f); gl.viewport(0, 0, bw, bh);
+    gl.useProgram(PB.p);
+    gl.uniform1f(PB.u('uFlip'), 0); gl.uniform1f(PB.u('uEnc'), enc);
+    gl.uniform2f(PB.u('uTexel'), 1 / bw, 1 / bh);
+    gl.uniform1f(PB.u('uDf'), df); gl.uniform1f(PB.u('uK'), K); gl.uniform1f(PB.u('uMaxR'), maxR);
+    gl.uniform1f(PB.u('uRS'), RS); gl.uniform1f(PB.u('uLod'), lod);
+    gl.uniform1f(PB.u('uBlades'), S.shape); gl.uniform1f(PB.u('uBoost'), HF ? S.boost : S.boost * 0.6);
+    bind(0, P.t, PB, 'uPrep'); bind(1, texDepth, PB, 'uDepth');
+    gl.enable(gl.SCISSOR_TEST);
+    const step = hq || out ? 64 : bh;
+    for (let y = 0; y < bh; y += step) { gl.scissor(0, y, bw, step); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  let r;
+  if (out) { gl.bindFramebuffer(gl.FRAMEBUFFER, out.f); gl.viewport(0, 0, out.w, out.h); }
+  else {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    r = fit(); gl.viewport(r.x, cv.height - r.y - r.h, r.w, r.h);
+  }
+  gl.useProgram(PC.p);
+  gl.uniform1f(PC.u('uFlip'), out ? 0 : 1); gl.uniform1f(PC.u('uEnc'), HF ? 0 : 1);
+  gl.uniform1f(PC.u('uDf'), df); gl.uniform1f(PC.u('uK'), K); gl.uniform1f(PC.u('uMaxR'), maxR);
+  gl.uniform1f(PC.u('uMode'), hasDepth ? mode : 1); gl.uniform1f(PC.u('uVig'), S.vig);
+  const a = img.w / img.h; gl.uniform2f(PC.u('uAsp'), a >= 1 ? 1 : a, a >= 1 ? 1 / a : 1);
+  bind(0, texSrc, PC, 'uSrc'); bind(1, blur ? blur.t : texSrc, PC, 'uBlur'); bind(2, texDepth || texSrc, PC, 'uDepth');
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+let raf = 0, hqTimer = 0;
+function schedule(hq) {
+  cancelAnimationFrame(raf); clearTimeout(hqTimer);
+  raf = requestAnimationFrame(() => { render(hq); if (!hq) hqTimer = setTimeout(() => render(true), 260); });
+}
+function sizeCanvas() {
+  const d = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(stage.clientWidth * d), h = Math.round(stage.clientHeight * d);
+  if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; schedule(true); }
+}
+const ro = new ResizeObserver(sizeCanvas); ro.observe(stage);
+
+/* ---------- UI: aperture etc ---------- */
+const fmtN = n => n < 9.95 ? n.toFixed(1) : String(Math.round(n));
+$('ticks').innerHTML = STOPS.map((n, i) => `<span data-i="${i}">${n < 10 ? (n % 1 ? n : n.toFixed(n === 1 ? 1 : 0)) : n}</span>`).join('');
+function syncUI() {
+  $('ap').value = S.ap; $('boost').value = S.boost; $('vig').value = S.vig;
+  $('fval').innerHTML = '<i>f</i>/' + fmtN(fN());
+  for (const b of $('shape').children) b.setAttribute('aria-pressed', String(+b.dataset.v === S.shape));
+}
+function changed(hq) { syncUI(); persist(); schedule(hq); }
+$('ap').addEventListener('input', e => { S.ap = +e.target.value; changed(false); });
+$('ap').addEventListener('change', () => schedule(true));
+$('ticks').addEventListener('click', e => { const s = e.target.closest('span'); if (s) { S.ap = +s.dataset.i; changed(true); } });
+$('boost').addEventListener('input', e => { S.boost = +e.target.value; changed(false); });
+$('vig').addEventListener('input', e => { S.vig = +e.target.value; changed(false); });
+$('shape').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.shape = +b.dataset.v; changed(true); } });
+
+$('bDepth').addEventListener('click', () => { mode = mode === 2 ? 0 : 2; $('bDepth').setAttribute('aria-pressed', String(mode === 2)); schedule(true); });
+const orig = on => { if (!hasDepth) return; mode = on ? 1 : ($('bDepth').getAttribute('aria-pressed') === 'true' ? 2 : 0); $('bOrig').setAttribute('aria-pressed', String(on)); render(true); };
+$('bOrig').addEventListener('pointerdown', e => { e.preventDefault(); orig(true); });
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('bOrig').addEventListener(ev, () => orig(false));
+$('bOrig').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') orig(true); });
+$('bOrig').addEventListener('keyup', () => orig(false));
+$('bOrig').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- busy overlay ---------- */
+function busy(t, p, sub) {
+  if (t == null) { $('busy').hidden = true; return; }
+  $('busy').hidden = false; $('busyT').textContent = t; $('busyS').textContent = sub || '';
+  const bar = $('busyBar'); bar.classList.toggle('ind', p == null); bar.firstElementChild.style.width = p == null ? '' : (p * 100).toFixed(1) + '%';
+}
+const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+
+/* ---------- model ---------- */
+const base = document.baseURI;
+const FILES = [{ url: new URL('ort/ort-wasm-simd-threaded.wasm', base).href, size: 11210254 }, { url: new URL('model/depth.onnx', base).href, size: 27258801 }];
+let session = null, ort = null, loading = null;
+/* Files are cached for offline use by the service worker (sw.js). */
+async function getBuf(f, onp) {
+  const r = await fetch(f.url); if (!r.ok) throw new Error('下载失败 ' + r.status);
+  const out = new Uint8Array(f.size); let n = 0, chunks = [];
+  if (r.body && r.body.getReader) {
+    const rd = r.body.getReader();
+    for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); n += value.length; onp(n); }
+  } else { const b = new Uint8Array(await r.arrayBuffer()); chunks = [b]; n = b.length; onp(n); }
+  const buf = n === f.size ? out : new Uint8Array(n); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+  return buf;
+}
+function ensureModel() {
+  if (session) return Promise.resolve(session);
+  if (loading) return loading;
+  loading = (async () => {
+    const total = FILES[0].size + FILES[1].size, got = [0, 0];
+    const prog = () => { const t = got[0] + got[1]; busy('第一次使用：载入景深模型', t / total, (t / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(0) + ' MB，之后会快很多'); };
+    prog();
+    ort = await import(new URL('ort/ort.bundle.min.js', base).href);
+    const [wasm, model] = await Promise.all(FILES.map((f, i) => getBuf(f, n => { got[i] = n; prog(); })));
+    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm;
+    ort.env.wasm.wasmPaths = { mjs: new URL('ort/ort-wasm-glue.js', base).href, wasm: FILES[0].url };
+    busy('正在初始化模型…', null);
+    session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    return session;
+  })();
+  loading.catch(() => { loading = null; });
+  return loading;
+}
+
+/* ---------- depth estimation ---------- */
+async function estimate(c) {
+  const sc = 518 / Math.max(c.width, c.height);
+  const mw = Math.max(14, Math.round(c.width * sc / 14) * 14), mh = Math.max(14, Math.round(c.height * sc / 14) * 14);
+  const t = document.createElement('canvas'); t.width = mw; t.height = mh;
+  const x = t.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, mw, mh);
+  const px = x.getImageData(0, 0, mw, mh).data, N = mw * mh, f = new Float32Array(3 * N);
+  const M = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) f[k * N + i] = (px[i * 4 + k] / 255 - M[k]) / SD[k];
+  const res = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', f, [1, 3, mh, mw]) });
+  const o = res[session.outputNames[0]], dims = o.dims;
+  return { d: o.data, w: dims[dims.length - 1], h: dims[dims.length - 2] };
+}
+function boxMean(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w; let s = 0; const e0 = Math.min(r, w - 1);
+    for (let x = 0; x <= e0; x++) s += src[row + x];
+    for (let x = 0; x < w; x++) {
+      const a = x - r - 1, b = x + r;
+      if (x > 0) { if (b < w) s += src[row + b]; if (a >= 0) s -= src[row + a]; }
+      tmp[row + x] = s / (Math.min(w - 1, b) - Math.max(0, x - r) + 1);
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0; const e0 = Math.min(r, h - 1);
+    for (let y = 0; y <= e0; y++) s += tmp[y * w + x];
+    for (let y = 0; y < h; y++) {
+      const a = y - r - 1, b = y + r;
+      if (y > 0) { if (b < h) s += tmp[b * w + x]; if (a >= 0) s -= tmp[a * w + x]; }
+      out[y * w + x] = s / (Math.min(h - 1, b) - Math.max(0, y - r) + 1);
+    }
+  }
+  return out;
+}
+function guided(I, p, w, h, r, eps) {
+  const n = w * h, Ip = new Float32Array(n), II = new Float32Array(n);
+  for (let i = 0; i < n; i++) { Ip[i] = I[i] * p[i]; II[i] = I[i] * I[i]; }
+  const mI = boxMean(I, w, h, r), mp = boxMean(p, w, h, r), mIp = boxMean(Ip, w, h, r), mII = boxMean(II, w, h, r);
+  const A = new Float32Array(n), Bv = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = mII[i] - mI[i] * mI[i], cv2 = mIp[i] - mI[i] * mp[i]; A[i] = cv2 / (v + eps); Bv[i] = mp[i] - A[i] * mI[i]; }
+  const mA = boxMean(A, w, h, r), mB = boxMean(Bv, w, h, r), q = new Float32Array(n);
+  for (let i = 0; i < n; i++) q[i] = mA[i] * I[i] + mB[i];
+  return q;
+}
+/* Colour guided filter (He et al.): snaps depth edges to colour edges, so hair,
+   leaves and outlines separate better than with a grey guide. */
+function guidedColor(R, G, Bc, p, w, h, r, eps) {
+  const n = w * h, bm = a => boxMean(a, w, h, r);
+  const mul = (x, y) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = x[i] * y[i]; return o; };
+  const mR = bm(R), mG = bm(G), mB = bm(Bc), mp = bm(p);
+  const mRp = bm(mul(R, p)), mGp = bm(mul(G, p)), mBp = bm(mul(Bc, p));
+  const vRR = bm(mul(R, R)), vRG = bm(mul(R, G)), vRB = bm(mul(R, Bc)), vGG = bm(mul(G, G)), vGB = bm(mul(G, Bc)), vBB = bm(mul(Bc, Bc));
+  const aR = new Float32Array(n), aG = new Float32Array(n), aB = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const r0 = mR[i], g0 = mG[i], b0 = mB[i], p0 = mp[i];
+    const cR = mRp[i] - r0 * p0, cG = mGp[i] - g0 * p0, cB = mBp[i] - b0 * p0;
+    const rr = vRR[i] - r0 * r0 + eps, rg = vRG[i] - r0 * g0, rb = vRB[i] - r0 * b0;
+    const gg = vGG[i] - g0 * g0 + eps, gb = vGB[i] - g0 * b0, bb = vBB[i] - b0 * b0 + eps;
+    const i00 = gg * bb - gb * gb, i01 = gb * rb - rg * bb, i02 = rg * gb - gg * rb;
+    const i11 = rr * bb - rb * rb, i12 = rb * rg - rr * gb, i22 = rr * gg - rg * rg;
+    const det = rr * i00 + rg * i01 + rb * i02 || 1e-12;
+    const x = (i00 * cR + i01 * cG + i02 * cB) / det, y = (i01 * cR + i11 * cG + i12 * cB) / det, z = (i02 * cR + i12 * cG + i22 * cB) / det;
+    aR[i] = x; aG[i] = y; aB[i] = z; b[i] = p0 - x * r0 - y * g0 - z * b0;
+  }
+  const qR = bm(aR), qG = bm(aG), qB = bm(aB), qb = bm(b), q = new Float32Array(n);
+  for (let i = 0; i < n; i++) q[i] = qR[i] * R[i] + qG[i] * G[i] + qB[i] * Bc[i] + qb[i];
+  return q;
+}
+function refine(raw, c) {
+  // robust normalise model output (disparity: bigger = nearer)
+  const s = Array.from(raw.d.filter((_, i) => i % 7 === 0)).sort((a, b) => a - b);
+  const lo = s[Math.floor(s.length * 0.01)], hi = s[Math.floor(s.length * 0.995)], span = Math.max(1e-6, hi - lo);
+  const g = Math.min(1024, Math.max(c.width, c.height)) / Math.max(c.width, c.height);
+  gw = Math.max(2, Math.round(c.width * g)); gh = Math.max(2, Math.round(c.height * g));
+  const t = document.createElement('canvas'); t.width = gw; t.height = gh;
+  const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, gw, gh);
+  const px = x.getImageData(0, 0, gw, gh).data, n = gw * gh, P = new Float32Array(n);
+  const R = new Float32Array(n), G = new Float32Array(n), Bc = new Float32Array(n);
+  const { d, w, h } = raw;
+  for (let yy = 0; yy < gh; yy++) {
+    const fy = Math.min(h - 1, Math.max(0, (yy + 0.5) * h / gh - 0.5)), y0 = Math.floor(fy), y1 = Math.min(h - 1, y0 + 1), ty = fy - y0;
+    for (let xx = 0; xx < gw; xx++) {
+      const fx = Math.min(w - 1, Math.max(0, (xx + 0.5) * w / gw - 0.5)), x0 = Math.floor(fx), x1 = Math.min(w - 1, x0 + 1), tx = fx - x0;
+      const v = (d[y0 * w + x0] * (1 - tx) + d[y0 * w + x1] * tx) * (1 - ty) + (d[y1 * w + x0] * (1 - tx) + d[y1 * w + x1] * tx) * ty;
+      const i = yy * gw + xx; P[i] = Math.min(1, Math.max(0, (v - lo) / span));
+      R[i] = px[i * 4] / 255; G[i] = px[i * 4 + 1] / 255; Bc[i] = px[i * 4 + 2] / 255;
+    }
+  }
+  const big = Math.max(gw, gh);
+  let q = guidedColor(R, G, Bc, P, gw, gh, Math.max(2, Math.round(big / 150)), 2e-3);
+  q = guidedColor(R, G, Bc, q, gw, gh, Math.max(1, Math.round(big / 400)), 4e-4);
+  const u8 = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, q[i])); q[i] = v; u8[i] = Math.round(v * 255); }
+  depthF = q; return u8;
+}
+function depthAt(u, v, rad) {
+  const cx = Math.round(u * (gw - 1)), cy = Math.round(v * (gh - 1)), a = [];
+  for (let y = cy - rad; y <= cy + rad; y++) for (let x = cx - rad; x <= cx + rad; x++)
+    if (x >= 0 && y >= 0 && x < gw && y < gh) a.push(depthF[y * gw + x]);
+  a.sort((p, q) => p - q); return a.length ? a[a.length >> 1] : 0.5;
+}
+function autoFocus() {
+  const a = [];
+  for (let y = Math.floor(gh * 0.15); y < gh * 0.85; y += 3) for (let x = Math.floor(gw * 0.2); x < gw * 0.8; x += 3) a.push(depthF[y * gw + x]);
+  a.sort((p, q) => p - q); return a[Math.floor(a.length * 0.85)] ?? 0.5;
+}
+
+/* ---------- loading photos ---------- */
+async function decode(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {}
+  const url = URL.createObjectURL(file);
+  try { const im = new Image(); im.src = url; await im.decode(); return im; } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+let job = 0;
+async function ingest(src) {
+  if (!gl || !PC) return;
+  const my = ++job;
+  try {
+    busy('读取照片…', null);
+    const bmp = src instanceof Blob ? await decode(src) : src;
+    const sw = bmp.width || bmp.naturalWidth, sh = bmp.height || bmp.naturalHeight;
+    if (!sw || !sh) throw new Error('无法读取这张照片');
+    const s = Math.min(1, MAXS / Math.max(sw, sh)), w = Math.round(sw * s), h = Math.round(sh * s);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    img = { w, h, canvas: c }; hasDepth = false; mode = 0; $('bDepth').setAttribute('aria-pressed', 'false');
+    $('empty').hidden = true; cv.hidden = false; sizeCanvas();
+    uploadSrc(c); render(true);
+    for (const b of ['bDepth', 'bOrig', 'bSave']) $(b).disabled = true;
+    await ensureModel(); if (my !== job) return;
+    busy('正在分析远近…', null, '大约需要几秒'); await frame();
+    const t0 = performance.now();
+    const raw = await estimate(c); if (my !== job) return;
+    busy('正在细化边缘…', null); await frame();
+    const u8 = refine(raw, c); uploadDepth(u8, gw, gh);
+    df = autoFocus(); hasDepth = true;
+    for (const b of ['bDepth', 'bOrig', 'bSave']) $(b).disabled = false;
+    busy(null); render(true);
+    status('点画面任意位置重新对焦 · 用时 ' + ((performance.now() - t0) / 1000).toFixed(1) + ' 秒');
+  } catch (e) {
+    console.error(e); busy(null);
+    status('出错了：' + (e && e.message ? e.message : e));
+  }
+}
+for (const id of ['fCam', 'fPick']) $(id).addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { stopLive(); ingest(f); } });
+
+/* ---------- tap to focus ---------- */
+let down = null;
+cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointerup', e => {
+  if (!down || !img || !hasDepth) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 12) return;
+  const rc = cv.getBoundingClientRect(), d = cv.width / rc.width, f = fit();
+  const u = ((e.clientX - rc.left) * d - f.x) / f.w, v = ((e.clientY - rc.top) * d - f.y) / f.h;
+  if (u < 0 || v < 0 || u > 1 || v > 1) return;
+  df = depthAt(u, v, 4);
+  const ring = $('ring'); ring.style.left = (e.clientX - stage.getBoundingClientRect().left) + 'px'; ring.style.top = (e.clientY - stage.getBoundingClientRect().top) + 'px';
+  ring.classList.remove('on'); void ring.offsetWidth; ring.classList.add('on'); clearTimeout(ring._t); ring._t = setTimeout(() => ring.classList.remove('on'), 900);
+  if (mode === 2) { mode = 0; $('bDepth').setAttribute('aria-pressed', 'false'); }
+  schedule(true);
+});
+
+/* ---------- export ---------- */
+let outBlob = null, outUrl = null;
+async function exportJpeg() {
+  const w = img.w, h = img.h;
+  const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+  const m = mode; mode = 0; render(true, { f, w, h }); mode = m;
+  const px = new Uint8ClampedArray(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteRenderbuffer(rb);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
+  return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('导出失败')), 'image/jpeg', 0.94));
+}
+$('bSave').addEventListener('click', async () => {
+  if (!hasDepth) return;
+  busy('导出高清照片…', null); await frame();
+  try {
+    outBlob = await exportJpeg();
+    if (outUrl) URL.revokeObjectURL(outUrl); outUrl = URL.createObjectURL(outBlob);
+    $('outImg').src = outUrl; $('sheetT').textContent = '长按图片可以「存储到照片」 · ' + img.w + '×' + img.h;
+    $('bFile').hidden = false; $('sheet').hidden = false;
+  } catch (e) { status('导出失败：' + e.message); }
+  busy(null); schedule(true);
+});
+$('bClose').addEventListener('click', () => { $('sheet').hidden = true; });
+/* On iPhone the share sheet offers 「存储图像」, which saves straight to Photos. */
+$('bFile').addEventListener('click', async () => {
+  if (!outBlob) return;
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = `DOF_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+  const file = new File([outBlob], name, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = outUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  $('sheetT').textContent = '已下载：' + name;
+});
+
+/* ---------- live viewfinder ---------- */
+let stream = null;
+const vid = $('vid'), shutter = $('shutter');
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) $('bLive').hidden = false;
+function stopLive() {
+  if (stream) for (const t of stream.getTracks()) t.stop();
+  stream = null; vid.hidden = true; vid.srcObject = null; $('zoom').hidden = true;
+  shutter.classList.remove('live'); $('bLive').setAttribute('aria-pressed', 'false');
+  if (!img) $('empty').hidden = false;
+}
+async function startLive() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
+  } catch (e) {
+    stream = null;
+    status(e && e.name === 'NotFoundError' ? '没有找到摄像头' : '这里不能实时取景，请直接按快门拍照（会打开系统相机）');
+    $('bLive').hidden = true; return;
+  }
+  vid.srcObject = stream; vid.hidden = false; $('empty').hidden = true;
+  try { await vid.play(); } catch (e) {}
+  shutter.classList.add('live'); $('bLive').setAttribute('aria-pressed', 'true');
+  status('实时取景中 · 按快门拍下');
+  const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+  if (cap.zoom && cap.zoom.max > cap.zoom.min) {
+    const zs = [1, 2, 3, 5].filter(z => z >= cap.zoom.min && z <= cap.zoom.max);
+    if (zs.length > 1) {
+      $('zoom').innerHTML = zs.map(z => `<button data-z="${z}" aria-pressed="${z === 1}">${z}×</button>`).join(''); $('zoom').hidden = false;
+    }
+  }
+}
+$('zoom').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || !stream) return;
+  try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: +b.dataset.z }] }); for (const x of $('zoom').children) x.setAttribute('aria-pressed', String(x === b)); } catch (err) {}
+});
+$('bLive').addEventListener('click', () => { stream ? stopLive() : startLive(); });
+shutter.addEventListener('click', e => {
+  if (!stream) return;
+  e.preventDefault();
+  const w = vid.videoWidth, h = vid.videoHeight; if (!w || !h) return;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(vid, 0, 0, w, h);
+  stopLive(); ingest(c);
+});
+shutter.tabIndex = 0;
+shutter.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stream ? shutter.click() : $('fCam').click(); } });
+
+/* ---------- boot ---------- */
+syncUI();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('离线缓存不可用', e));
+}
+</script>
+</body>
+</html>
